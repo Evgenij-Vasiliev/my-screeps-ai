@@ -390,6 +390,12 @@ function generateFillTerminalEnergy(roomState) {
       sourceId: terminal.id,
       targetId: storage.id,
       resourceType: RESOURCE_ENERGY,
+      // Расхода нет: энергия возвращается в Storage. Классификация всё равно
+      // обязательна — energy.policy не пропускает энергетическую задачу без
+      // направления, а budgetCost 0 объявлен явно, чтобы 0 не считался
+      // «стоимость не определена» (energy.policy.isEnergyTask).
+      direction: "storage",
+      budgetCost: 0,
     };
     if (
       storage.store.getFreeCapacity() > 0 &&
@@ -408,11 +414,26 @@ function generateFillTerminalEnergy(roomState) {
     return;
   }
 
+  // Стоимость рейса: дефицит до цели, но не больше 500 —
+  // как у towers/repair/build (один рейс воркера, energy.policy.taskBudgetCost).
+  const need = Math.min(
+    TERMINAL_SUPPLY.ENERGY_TARGET - terminal.store[RESOURCE_ENERGY],
+    500,
+  );
+
   const candidate = {
     type: "transfer",
     sourceId: storage.id,
     targetId: terminal.id,
     resourceType: RESOURCE_ENERGY,
+    // Бюджет направления "terminal" (BUDGET VERSION 15). Раньше задача шла
+    // без direction/стоимости и проходила бесплатно — живой замер shard3
+    // показал charged 300 из 30 000 при 750 000 энергии в терминалах.
+    // Стоимость — сколько энергии задачи не хватает до цели, не больше рейса.
+    reserve: need,
+    maxEnergy: need,
+    budgetCost: need,
+    direction: "terminal",
   };
 
   if (isDuplicateFillTerminalEnergyTask(roomName, candidate)) {

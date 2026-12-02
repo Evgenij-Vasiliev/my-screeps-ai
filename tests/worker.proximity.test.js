@@ -112,12 +112,24 @@ function makeObject(id, range, extra) {
   return id;
 }
 
+const TASK_DIRECTION = {
+  repairStructures: "repair",
+  buildStructures: "build",
+  upgradeController: "controller",
+  fillTowers: "towers",
+  fillSpawnsExtensions: "spawn",
+};
+
 function addTask(roomName, type, taskId, targetId, extra) {
+  const direction = TASK_DIRECTION[type];
   taskManager.addTask(
     roomName,
     type,
     Object.assign(
       { type: OP[type] || "transfer", targetId, taskId },
+      direction
+        ? { direction: direction, budgetCost: 0 }
+        : {},
       extra || {},
     ),
   );

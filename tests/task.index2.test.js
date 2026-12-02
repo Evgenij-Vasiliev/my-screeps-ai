@@ -74,7 +74,13 @@ function queue() {
 }
 
 function addTask(id) {
-  taskManager.addTask(ROOM, TYPE, { type: "upgrade", targetId: "ctrl1", taskId: id });
+  taskManager.addTask(ROOM, TYPE, {
+    type: "upgrade",
+    targetId: "ctrl1",
+    taskId: id,
+    direction: "controller",
+    budgetCost: 0,
+  });
 }
 
 // Новая игровая секунда: heap-индексы сбрасываются, Memory остаётся.
@@ -272,6 +278,8 @@ for (let i = 0; i < 3; i++) {
     type: "transfer",
     targetId: "tower" + i,
     taskId: "lazy_" + i,
+    direction: "towers",
+    budgetCost: 0,
   });
 }
 taskManager.getNextTask(LAZY_ROOM, "fillTowers");

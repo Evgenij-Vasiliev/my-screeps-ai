@@ -16,6 +16,7 @@
 const {
   ENERGY_POLICY,
   TASK_ENERGY_LIMITS,
+  TASK_TYPES,
   STORAGE,
   BUDGET,
 } = require("./constants");
@@ -120,13 +121,50 @@ function budgetPeriod() {
   return Math.floor(Game.time / BUDGET.PERIOD_TICKS);
 }
 
-/** Расчётная добыча периода: источники * 3000 * (период/300). */
+/**
+ * Ник владельца для проверки резерва. Берётся из первого спавна (одна
+ * строка на вызов budgetState, то есть раз в PERIOD_TICKS), чтобы не тащить
+ * отдельное поле в Memory и не зависеть от глобала `Game.me`.
+ * @returns {string|null}
+ */
+function myUsername() {
+  const spawns = Game.spawns || {};
+  for (const name in spawns) {
+    const spawn = spawns[name];
+    if (spawn && spawn.owner && spawn.owner.username) return spawn.owner.username;
+  }
+  return null;
+}
+
+/** Даёт ли комната этой империи добычу: своя или зарезервированная нами. */
+function isMineOrReserved(room, username) {
+  if (!room || !room.controller) return false;
+  if (room.controller.my) return true;
+  const reservation = room.controller.reservation;
+  return !!(username && reservation && reservation.username === username);
+}
+
+/**
+ * Расчётная добыча периода: источники * 3000 * (период/300).
+ *
+ * ДОХОД ДАЛЬНЕЙ ДОБЫЧИ (правка 01.12.2026): считаются не только свои комнаты,
+ * но и комнаты под НАШИМ резервом — там источниками добывают remoteMiner и
+ * возит remoteHauler, и эта энергия попадает в те же Storage, то есть является
+ * частью дохода. Без этого бюджет делил 30 000 вместо фактических 36 000
+ * (10 своих источников + 2 резервируемых), а содержание дальнего контура
+ * (remoteHauler/remoteMiner/reserver в теле флота) списывалось с лимита,
+ * рассчитанного без этого дохода.
+ *
+ * ЗАМЕР (shard3, t=84603566): E35S38 и E36S37 под резервом 4998/4999 тиков,
+ * по одному источнику в каждой → +2 источника, income 30 000 → 36 000.
+ */
 function periodIncome() {
   const rooms = Game.rooms || {};
+  const username = myUsername();
   let sources = 0;
   for (const name in rooms) {
     const room = rooms[name];
-    if (!room || !room.controller || !room.controller.my) continue;
+    if (!isMineOrReserved(room, username)) continue;
     if (Array.isArray(room.sources)) {
       sources += room.sources.length;
     } else if (
@@ -281,6 +319,49 @@ function taskBudgetCost(task) {
   return 0;
 }
 
+/**
+ * Тратит ли задача энергию из Storage.
+ *
+ * Нужна, чтобы энергетическая задача БЕЗ классификации не проходила бесплатно
+ * (живой замер shard3: charged 300 из 30 000 при фактическом расходе империи).
+ * Классификация ставится в месте формирования задачи (task.generators.js);
+ * здесь только распознаётся факт траты, выдумывать направление запрещено —
+ * неизвестная энергозадача получает отказ, а не произвольный direction.
+ *
+ * @param {Object} task
+ * @returns {boolean}
+ */
+function isEnergyTask(task) {
+  if (!task || !task.type) return false;
+  if (
+    task.type === TASK_TYPES.UPGRADE ||
+    task.type === TASK_TYPES.BUILD ||
+    task.type === TASK_TYPES.REPAIR
+  ) {
+    return true;
+  }
+  // transfer энергии из Storage в структуру; перенос минералов/батарей
+  // бюджет энергии не расходует. Сравнение с литералом "energy"
+  // (RESOURCE_ENERGY === "energy"), чтобы модуль не зависел от глобала
+  // движка и проверялся офлайн.
+  if (task.type === TASK_TYPES.TRANSFER) {
+    return task.resourceType === "energy";
+  }
+  return false;
+}
+
+/**
+ * Задача без направления/стоимости: проходит только если она НЕ тратит
+ * энергию. Явный budgetCost 0 при известном direction — объявленный «нулевой
+ * расход» (например, возврат излишка терминала в Storage), это не обход.
+ */
+function budgetClassified(task, cost) {
+  if (!task) return true;
+  if (!task.direction) return !isEnergyTask(task);
+  if (cost > 0) return true;
+  return !isEnergyTask(task) || task.budgetCost === 0;
+}
+
 /** Защищённая часть лимита направления, недоступная обычным задачам. */
 function protectedBudget(direction) {
   return (BUDGET.PROTECTED && BUDGET.PROTECTED[direction]) || 0;
@@ -304,9 +385,11 @@ function hasBudget(state, task, cost) {
 
 /** Достаточно ли в бюджете направления на полную стоимость задачи. */
 function budgetAvailable(task) {
-  if (!task || !task.direction) return true;
+  if (!task) return true;
   const cost = taskBudgetCost(task);
-  if (cost <= 0) return true;
+  // Энергозадача без классификации не проходит: обхода бюджета нет.
+  if (!budgetClassified(task, cost)) return false;
+  if (!task.direction || cost <= 0) return true;
   return hasBudget(budgetState(), task, cost);
 }
 
@@ -323,9 +406,11 @@ function budgetAvailable(task) {
  * переживают тик вместе с очередью.
  */
 function tryChargeTaskBudget(task) {
-  if (!task || !task.direction) return true;
+  if (!task) return true;
   const cost = taskBudgetCost(task);
-  if (cost <= 0) return true;
+  // Энергозадача без classification не получает разрешения на выдачу.
+  if (!budgetClassified(task, cost)) return false;
+  if (!task.direction || cost <= 0) return true;
 
   const state = budgetState();
 

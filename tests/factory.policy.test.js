@@ -143,7 +143,7 @@ console.log("\n4. Бюджет: полная стоимость и недост�
   // фабрика упирается в свой остаток, как и любое другое направление.
   delete Memory.energyBudget;
   const state = energyPolicy.budgetStatus();
-  check("лимит factory 14 082", state.limits.factory === 14082, state.limits.factory);
+  check("лимит factory 6 600", state.limits.factory === 6600, state.limits.factory);
   state.remaining.factory = 600;
   state.remaining.spawn = 8010;
   const t = { direction: "factory", maxEnergy: 600 };
@@ -162,7 +162,7 @@ console.log("\n5. Несколько фабрик — общий бюджет");
   check("задача A создана", tasks(a.roomName, "fillFactoryEnergy").length === 1);
   check("задача B создана", tasks(b.roomName, "fillFactoryEnergy").length === 1);
   const budget = energyPolicy.budgetStatus();
-  check("бюджет factory общий", budget.limits.factory === 14082);
+  check("бюджет factory общий", budget.limits.factory === 6600);
 }
 
 console.log(`\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`);
