@@ -112,15 +112,9 @@ function getRoomLabInfo(room) {
     // и её промежуточные продукты (KH2O, UHO2, ZHO2, OH) замораживались вместе с
     // бустом — цепочка вставала (завод не мог отдать реагент хабу). Теперь
     // заморожен ровно тот ресурс, ради которого резерв и существует.
-    if (
-      config.recipeA &&
-      isFinalBoostProduct(config.recipeA.product)
-    )
+    if (config.recipeA && isFinalBoostProduct(config.recipeA.product))
       reserved[config.recipeA.product] = true;
-    if (
-      config.recipeB &&
-      isFinalBoostProduct(config.recipeB.product)
-    )
+    if (config.recipeB && isFinalBoostProduct(config.recipeB.product))
       reserved[config.recipeB.product] = true;
     // Буст-лаба: её ресурсы зарезервированы под бусты (см. LAB_BOOST).
     if (config.boost) {
@@ -690,32 +684,34 @@ class TerminalNetwork {
 
   findDonor(states, resourceType, destRoomName, excludeRooms) {
     const minSend = TERMINAL_NETWORK.MIN_SEND_AMOUNT;
-    return states
-      .filter(s => s.room.name !== destRoomName)
-      // Комната, которая в ЭТОМ ЖЕ тике уже получила лаб-поставку, донором быть
-      // не может: иначе за несколько отправок за тик один и тот же ресурс уезжал
-      // бы «туда и обратно» (живой пример из теста: KH2O E35S39→E35S37 3000,
-      // затем E35S37→E37S37 3000 в том же тике) — комиссия тратится дважды, а
-      // cooldown терминала-транзитёра блокирует настоящие поставки.
-      .filter(s => !excludeRooms || !excludeRooms.has(s.room.name))
-      .filter(s => this.availableToGive(s, resourceType) >= minSend)
-      .sort((a, b) => {
-        const aReady =
-          a.terminal.cooldown === 0 &&
-          (a.terminal.store[resourceType] || 0) >= minSend
-            ? 1
-            : 0;
-        const bReady =
-          b.terminal.cooldown === 0 &&
-          (b.terminal.store[resourceType] || 0) >= minSend
-            ? 1
-            : 0;
-        if (bReady !== aReady) return bReady - aReady;
-        return (
-          this.availableToGive(b, resourceType) -
-          this.availableToGive(a, resourceType)
-        );
-      })[0];
+    return (
+      states
+        .filter(s => s.room.name !== destRoomName)
+        // Комната, которая в ЭТОМ ЖЕ тике уже получила лаб-поставку, донором быть
+        // не может: иначе за несколько отправок за тик один и тот же ресурс уезжал
+        // бы «туда и обратно» (живой пример из теста: KH2O E35S39→E35S37 3000,
+        // затем E35S37→E37S37 3000 в том же тике) — комиссия тратится дважды, а
+        // cooldown терминала-транзитёра блокирует настоящие поставки.
+        .filter(s => !excludeRooms || !excludeRooms.has(s.room.name))
+        .filter(s => this.availableToGive(s, resourceType) >= minSend)
+        .sort((a, b) => {
+          const aReady =
+            a.terminal.cooldown === 0 &&
+            (a.terminal.store[resourceType] || 0) >= minSend
+              ? 1
+              : 0;
+          const bReady =
+            b.terminal.cooldown === 0 &&
+            (b.terminal.store[resourceType] || 0) >= minSend
+              ? 1
+              : 0;
+          if (bReady !== aReady) return bReady - aReady;
+          return (
+            this.availableToGive(b, resourceType) -
+            this.availableToGive(a, resourceType)
+          );
+        })[0]
+    );
   }
 
   fulfillLabRequests(states, requests, fedRooms) {
@@ -795,10 +791,8 @@ class TerminalNetwork {
     // дал энергию терминалов 97889–99353, то есть с прежним полом не проходила
     // НИ ОДНА обычная отправка. TERMINAL_SUPPLY.ENERGY_MIN остаётся резервом
     // продажи энергии на рынке (market.manager.js:110) и здесь не трогается.
-    const keepEnergy =
-      priority && resourceType !== RESOURCE_ENERGY
-        ? TERMINAL_NETWORK.PRIORITY_ENERGY_FLOOR
-        : TERMINAL_NETWORK.ENERGY_FLOOR;
+
+    const keepEnergy = TERMINAL_NETWORK.ENERGY_FLOOR;
     const energy = terminal.store[RESOURCE_ENERGY] || 0;
     const available =
       resourceType === RESOURCE_ENERGY
@@ -991,9 +985,7 @@ class TerminalNetwork {
     for (const s of states) {
       const exports = (Memory.rooms[s.room.name] || {}).terminalExports || {};
       const exportKeys = Object.keys(exports);
-      const extra = exportKeys.length
-        ? ` export=${exportKeys.join(",")}`
-        : "";
+      const extra = exportKeys.length ? ` export=${exportKeys.join(",")}` : "";
       console.log(
         `  ${s.room.name}: storageE=${s.storageEnergy} terminalE=${s.terminalEnergy}` +
           (s.terminal.cooldown ? ` cd=${s.terminal.cooldown}` : "") +

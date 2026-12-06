@@ -59,7 +59,7 @@
 
 const { LAB_WORKER, LAB_BOOST, STORAGE } = require("./constants");
 const recipes = require("./lab.recipes");
-
+const energyPolicy = require("./energy.policy");
 const LAB_CAPACITY = LAB_WORKER.CAPACITY;
 const MIN_UNLOAD = LAB_WORKER.PRODUCT_UNLOAD_AT;
 
@@ -703,7 +703,12 @@ module.exports = {
         const r = actIfNear(creep, src, () =>
           creep.withdraw(src, creep.memory.resource, amount),
         );
-        if (r === OK) delete creep.memory.amount;
+        if (r === OK) {
+          if (creep.memory.resource === RESOURCE_ENERGY) {
+            energyPolicy.chargeDirectWithdrawal("labs", amount);
+          }
+          delete creep.memory.amount;
+        }
         // Любой другой не-OK, кроме «ещё не дошёл», означает невыполнимую
         // задачу — сбрасываем, иначе крип повторял бы проваленный withdraw вечно.
         else if (r !== ERR_NOT_IN_RANGE) creep.memory.task = null;

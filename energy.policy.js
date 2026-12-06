@@ -45,8 +45,7 @@ function energyOf(room) {
 /** Остаток контракта задачи: reserve минус уже снятое этой задачей. */
 function remainingReserve(task) {
   if (!task || typeof task.reserve !== "number") return 0;
-  const spent =
-    typeof task.energyTaken === "number" ? task.energyTaken : 0;
+  const spent = typeof task.energyTaken === "number" ? task.energyTaken : 0;
   return Math.max(0, task.reserve - spent);
 }
 
@@ -131,7 +130,8 @@ function myUsername() {
   const spawns = Game.spawns || {};
   for (const name in spawns) {
     const spawn = spawns[name];
-    if (spawn && spawn.owner && spawn.owner.username) return spawn.owner.username;
+    if (spawn && spawn.owner && spawn.owner.username)
+      return spawn.owner.username;
   }
   return null;
 }
@@ -197,9 +197,7 @@ function storageEnergy() {
 function factoryOverflow() {
   const cfg = BUDGET.OVERFLOW && BUDGET.OVERFLOW.FACTORY;
   if (!cfg) return 0;
-  return storageEnergy() >= cfg.STORAGE_THRESHOLD
-    ? cfg.EXTRA_PER_PERIOD
-    : 0;
+  return storageEnergy() >= cfg.STORAGE_THRESHOLD ? cfg.EXTRA_PER_PERIOD : 0;
 }
 
 /**
@@ -213,20 +211,16 @@ function budgetState() {
   const period = budgetPeriod();
   let state = Memory.energyBudget;
 
-  if (
-    !state ||
-    state.period !== period ||
-    state.version !== BUDGET.VERSION
-  ) {
+  if (!state || state.period !== period || state.version !== BUDGET.VERSION) {
     const income = periodIncome();
     const overflowFactory = factoryOverflow();
     const limits = {};
     const remaining = {};
     const charged = {};
     for (const direction in BUDGET.SHARES) {
-      const limit = Math.floor(
-        (income * BUDGET.SHARES[direction]) / 10000,
-      ) + (direction === "factory" ? overflowFactory : 0);
+      const limit =
+        Math.floor((income * BUDGET.SHARES[direction]) / 10000) +
+        (direction === "factory" ? overflowFactory : 0);
       limits[direction] = limit;
       // Стартовый кредит — 1–3 штатные задачи, чтобы не было простоя
       // на первых тиках. Дальше бюджет начисляется постепенно.
@@ -419,10 +413,8 @@ function tryChargeTaskBudget(task) {
 
   if (!hasBudget(state, task, cost)) return false;
 
-  const left = state.remaining[task.direction] || 0;
-  state.remaining[task.direction] = Math.max(0, left - cost);
-  state.charged[task.direction] =
-    (state.charged[task.direction] || 0) + cost;
+  // Резерв при выдаче не списывается: бюджет тратится по факту снятия
+  // энергии из Storage (withdrawForTask), поэтому двойного счёта нет.
   task.budgetPeriod = state.period;
   task.budgetCharged = cost;
   return true;
@@ -452,24 +444,50 @@ function releaseTaskBudget(task) {
   delete task.budgetPeriod;
   delete task.budgetCharged;
 
-  // Резерв прошлого периода новый бюджет не искажает.
-  if (reservedPeriod !== budgetPeriod() || !direction) return 0;
+  // Резерв при выдаче не списывается, поэтому возвращать в бюджет нечего:
+  // расход учтён по факту снятия в withdrawForTask.
+  return 0;
+}
 
-  const unused = Math.max(0, charged - spent);
-  if (unused <= 0) return 0;
+/**
+ * Списывает из бюджета направления фактический излишек снятия сверх резерва
+ * задачи. Резерв уже списан в tryChargeTaskBudget, поэтому сюда приходит
+ * только то, что крип взял сверх контракта. Резерв чужого периода не трогаем.
+ */
+function chargeExcessWithdrawal(task, excess) {
+  if (!task || !task.direction || !(excess > 0)) return 0;
 
   const state = budgetState();
-  const cap = state.limits[direction] || 0;
-  state.remaining[direction] = Math.min(
-    cap,
-    (state.remaining[direction] || 0) + unused,
-  );
-  // charged — счётчик фактически израсходованного: возврат его уменьшает.
-  state.charged[direction] = Math.max(
-    0,
-    (state.charged[direction] || 0) - unused,
-  );
-  return unused;
+  const left = state.remaining[task.direction] || 0;
+  state.remaining[task.direction] = Math.max(0, left - excess);
+  state.charged[task.direction] = (state.charged[task.direction] || 0) + excess;
+  return excess;
+}
+
+/**
+ * Списывает из бюджета направления фактический расход энергии, который
+ * идёт мимо задач (например, заправка буст-лаб лабораторным воркером).
+ */
+function chargeDirectWithdrawal(direction, amount) {
+  if (!direction || !(amount > 0)) return 0;
+
+  const state = budgetState();
+  if (state.limits[direction] === undefined) return 0;
+
+  const left = state.remaining[direction] || 0;
+  state.remaining[direction] = Math.max(0, left - amount);
+  state.charged[direction] = (state.charged[direction] || 0) + amount;
+  return amount;
+}
+
+/**
+ * Сколько энергии ещё можно снять из Storage в счёт направления задачи.
+ * Для задачи без направления ограничения нет.
+ */
+function directionRemaining(task) {
+  if (!task || !task.direction) return Infinity;
+  const state = budgetState();
+  return state.remaining[task.direction] || 0;
 }
 
 /** Диагностика: Memory.__budget = JSON.stringify(energyPolicy.budgetStatus()) */
@@ -529,7 +547,8 @@ function taskState(room) {
  */
 function allows(room, name) {
   const policyKey = POLICY_KEY[name];
-  if (systems.policy && systems.policy[policyKey || name] === false) return false;
+  if (systems.policy && systems.policy[policyKey || name] === false)
+    return false;
 
   if (Object.prototype.hasOwnProperty.call(TASK_ENERGY_LIMITS, name)) {
     const min = TASK_ENERGY_LIMITS[name];
@@ -575,6 +594,9 @@ module.exports = {
   budgetAvailable,
   tryChargeTaskBudget,
   releaseTaskBudget,
+  chargeExcessWithdrawal,
+  chargeDirectWithdrawal,
+  directionRemaining,
   budgetStatus,
   status,
   BANDS,

@@ -121,7 +121,12 @@ function nearestTypeIndex(creep, roomName, fromIndex, full, acceptFn) {
     // Задачу здесь НЕ резервируем: резерв делает reserveTask, когда выбор
     // уже подтверждён. Индекс очереди и счётчик свободных при этом не портятся.
     // rangeFn просит менеджер отдать БЛИЖАЙШУЮ задачу очереди (шаг 1, часть 2).
-    const candidate = taskManager.getNextTask(roomName, type, rangeFn, acceptFn);
+    const candidate = taskManager.getNextTask(
+      roomName,
+      type,
+      rangeFn,
+      acceptFn,
+    );
     if (!candidate) continue;
 
     // Дальность уже посчитана, если менеджер вернул лучшего из просмотренных;
@@ -181,12 +186,12 @@ function run(creep) {
   const roomName = creep.room.name;
   const room = Game.rooms && Game.rooms[roomName];
 
-  // Бюджет распространяется на ВСЕХ исполнителей: extraCreeps больше не
-  // обходят периодный лимит, иначе через них направление тратило бы энергию
-  // без резерва (дыра в лимите). Физический резерв Storage (canReserve)
-  // действует на всех одинаково.
+  // Аварийные крипы (systems.extraCreeps, memory.ignoreReserves) свободны от
+  // всех лимитов: любая их задача выдаётся без проверки резерва и бюджета.
+  const unlimited = creep.memory.ignoreReserves === true;
   const acceptTask = task =>
-    energyPolicy.canReserve(room, task) && energyPolicy.budgetAvailable(task);
+    unlimited ||
+    (energyPolicy.canReserve(room, task) && energyPolicy.budgetAvailable(task));
 
   // Состояние «грузен/пуст» читается один раз на тик и передаётся в rangeFn:
   // до исполнителя стор не меняется (см. комментарий к isFull).
@@ -289,7 +294,7 @@ function run(creep) {
 
     // Финальная проверка перед резервацией: acceptTask уже отфильтровал
     // недоступные задачи при выборе, здесь страховка от гонки в этом тике.
-    if (!energyPolicy.canReserve(room, candidate)) {
+    if (!unlimited && !energyPolicy.canReserve(room, candidate)) {
       return;
     }
     if (
@@ -303,7 +308,7 @@ function run(creep) {
     // Бюджет списывается только после успешного reserveTask. Если бюджета
     // не хватило, задача освобождается (резерв возвращается в бюджет) и
     // остаётся доступной в FIFO; стоимость не теряется.
-    if (!energyPolicy.tryChargeTaskBudget(candidate)) {
+    if (!unlimited && !energyPolicy.tryChargeTaskBudget(candidate)) {
       taskManager.releaseTask(roomName, currentTaskType, candidate);
       return;
     }

@@ -26,7 +26,12 @@ module.exports = {
    *                     не позволяет забрать энергию (роли следует
    *                     перейти в свой аварийный режим).
    */
-  withdrawFromStorage: function (creep, ignoreReserve = false, maxAmount = Infinity) {
+  withdrawFromStorage: function (
+    creep,
+    ignoreReserve = false,
+    maxAmount = Infinity,
+  ) {
+    creep._lastWithdraw = 0;
     const storage = creep.room.storage;
     if (!storage || storage.store[RESOURCE_ENERGY] === 0) return false;
 
@@ -50,10 +55,7 @@ module.exports = {
     if (available <= 0) return false;
 
     let amount = Math.min(maxAmount, available);
-    if (
-      creep.store &&
-      typeof creep.store.getFreeCapacity === "function"
-    ) {
+    if (creep.store && typeof creep.store.getFreeCapacity === "function") {
       amount = Math.min(amount, creep.store.getFreeCapacity(RESOURCE_ENERGY));
     }
     if (amount <= 0) return false;
@@ -68,6 +70,10 @@ module.exports = {
       creep.travelTo(storage);
       return true;
     }
-    return result === OK;
+    if (result === OK) {
+      creep._lastWithdraw = amount;
+      return true;
+    }
+    return false;
   },
 };

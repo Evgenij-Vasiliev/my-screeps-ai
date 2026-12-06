@@ -171,8 +171,12 @@ function getConfig(room) {
   // склада, поэтому «UO майнерам и KH воркерам одновременно» физически требует
   // двух лаб. Старая запись одной строкой (mem.boostLab) остаётся рабочим
   // резервом: пока boostLabs не записан, комната бустится как раньше.
-  const labs = mem.boostLabs && typeof mem.boostLabs === "object" ? mem.boostLabs : null;
-  let labId = (labs && (labs.UO || labs.KH)) || mem.boostLab || LAB_BOOST.BOOST_LAB[room.name];
+  const labs =
+    mem.boostLabs && typeof mem.boostLabs === "object" ? mem.boostLabs : null;
+  let labId =
+    (labs && (labs.UO || labs.KH)) ||
+    mem.boostLab ||
+    LAB_BOOST.BOOST_LAB[room.name];
   if (!labId) return null;
   // Буст-лаба из конфигурации комнаты — объект { KH, UO }: запасной вариант для
   // комнаты, где Memory ещё не заполнена.
@@ -673,7 +677,8 @@ function runDelivery(roomState, creep, room, lab, row) {
  * @returns {boolean} был ли сброс
  */
 function dropCarriedBoost(creep, resource) {
-  if (!resource || !creep.store || typeof creep.drop !== "function") return false;
+  if (!resource || !creep.store || typeof creep.drop !== "function")
+    return false;
   if (creep.store.getUsedCapacity(resource) <= 0) return false;
   creep.drop(resource);
   return true;
@@ -977,12 +982,16 @@ function run(roomState, creep) {
       const carried = creepMemory.boostLab && creepMemory.boostLab.resource;
       // Типы Screeps: ресурс из памяти крипа — строка, getUsedCapacity ждёт
       // ResourceConstant.
-      if (carried && creep.store.getUsedCapacity(/** @type {any} */ (carried)) > 0) {
+      if (
+        carried &&
+        creep.store.getUsedCapacity(/** @type {any} */ (carried)) > 0
+      ) {
         row = {
           resource: carried,
           parts: creepMemory.boostLab.parts,
           from: "room",
         };
+        boostLab = Game.getObjectById(creepMemory.boostLab.labId);
       }
     }
 
@@ -1010,6 +1019,15 @@ function run(roomState, creep) {
         (creepMemory.boostLab && creepMemory.boostLab.resource) ||
           (creepMemory.boostTask && creepMemory.boostTask.resource),
       );
+      delete creepMemory.boostTask;
+      delete creepMemory.boostLab;
+      delete creepMemory.boostSince;
+      return false;
+    }
+    if (!boostLab) {
+      // Лабу не нашли (удалена или id устарел) — груз снимаем, чтобы роль
+      // не осталась заблокированной.
+      dropCarriedBoost(creep, row.resource);
       delete creepMemory.boostTask;
       delete creepMemory.boostLab;
       delete creepMemory.boostSince;

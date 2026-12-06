@@ -163,13 +163,9 @@ function trySellResource(terminal, resourceType, surplus) {
     order.roomName,
   );
 
-  // Комиссия оплачивается энергией терминала. Для батареек не опускаем
-  // терминал ниже TERMINAL_SUPPLY.ENERGY_MIN; для остальных групп сохраняем
-  // прежнюю проверку «энергии хватает на комиссию».
-  const energyFloor =
-    resourceType === RESOURCE_BATTERY
-      ? TERMINAL_SUPPLY.ENERGY_MIN
-      : 0;
+  // Комиссия оплачивается энергией терминала: ни одна сделка не опускает
+  // терминал ниже TERMINAL_SUPPLY.ENERGY_MIN.
+  const energyFloor = TERMINAL_SUPPLY.ENERGY_MIN;
   if (terminal.store[RESOURCE_ENERGY] - energyForDeal < energyFloor) {
     return 0;
   }

@@ -793,7 +793,8 @@ module.exports = {
     // Расширения недолиты: пока энергия комнаты ниже доли от ёмкости,
     // фоновые задачи (ремонт, стройка, апгрейд) не ставим — единственный
     // воркер должен заливать spawn/extension, иначе комната садится.
-    const energyLow = roomState.room &&
+    const energyLow =
+      roomState.room &&
       typeof roomState.room.energyAvailable === "number" &&
       typeof roomState.room.energyCapacityAvailable === "number" &&
       roomState.room.energyAvailable <
@@ -842,16 +843,28 @@ module.exports = {
           taskGenerators.generateFillSpawnsExtensions,
         );
       }
-      if (systems.fillPowerSpawnPower && !shedHard && energyPolicy.allows(roomState.room, "fillPowerSpawnPower")) {
+      if (
+        systems.fillPowerSpawnPower &&
+        !shedHard &&
+        energyPolicy.allows(roomState.room, "fillPowerSpawnPower")
+      ) {
         gen("fillPowerSpawnPower", taskGenerators.generateFillPowerSpawnPower);
       }
-      if (systems.fillPowerSpawnEnergy && !shedHard && energyPolicy.allows(roomState.room, "fillPowerSpawnEnergy")) {
+      if (
+        systems.fillPowerSpawnEnergy &&
+        !shedHard &&
+        energyPolicy.allows(roomState.room, "fillPowerSpawnEnergy")
+      ) {
         gen(
           "fillPowerSpawnEnergy",
           taskGenerators.generateFillPowerSpawnEnergy,
         );
       }
-      if (systems.fillFactoryEnergy && !shedHard && energyPolicy.allows(roomState.room, "fillFactoryEnergy")) {
+      if (
+        systems.fillFactoryEnergy &&
+        !shedHard &&
+        energyPolicy.allows(roomState.room, "fillFactoryEnergy")
+      ) {
         gen("fillFactoryEnergy", taskGenerators.generateFillFactoryEnergy);
       }
       if (systems.collectFactoryBattery && !shedHard) {
@@ -869,24 +882,45 @@ module.exports = {
           taskGenerators.generateFillTerminalResources,
         );
       }
-      if (systems.fillTowers && energyPolicy.allows(roomState.room, "fillTowers")) {
+      if (
+        systems.fillTowers &&
+        energyPolicy.allows(roomState.room, "fillTowers")
+      ) {
         gen("fillTowers", taskGenerators.generateFillTowers);
       }
       // Фоновое: апгрейд, стройка, ремонт — только в обычном режиме.
-      if (systems.repairStructures && !shedLite && !energyLow && energyPolicy.allows(roomState.room, "repairStructures")) {
+      if (
+        systems.repairStructures &&
+        !shedLite &&
+        !energyLow &&
+        energyPolicy.allows(roomState.room, "repairStructures")
+      ) {
         gen("repairStructures", taskGenerators.generateRepairStructures);
       }
-      if (systems.buildStructures && !shedLite && !energyLow && energyPolicy.allows(roomState.room, "buildStructures")) {
+      if (
+        systems.buildStructures &&
+        !shedLite &&
+        !energyLow &&
+        energyPolicy.allows(roomState.room, "buildStructures")
+      ) {
         gen("buildStructures", taskGenerators.generateBuildStructures);
       }
-      if (systems.upgradeController && !shedLite && !energyLow && energyPolicy.allows(roomState.room, "upgradeController")) {
+      if (
+        systems.upgradeController &&
+        !shedLite &&
+        !energyLow &&
+        energyPolicy.allows(roomState.room, "upgradeController")
+      ) {
         gen("upgradeController", taskGenerators.generateUpgradeController);
       }
     });
     if (systems.creeps) runCreepLogic(roomState);
     if (systems.towers) runTowerLogic(roomState);
     if (systems.linkManager) runLinkLogic(roomState);
-    if (systems.labManager && energyPolicy.allows(roomState.room, "labManager")) {
+    if (
+      systems.labManager &&
+      energyPolicy.allows(roomState.room, "labManager")
+    ) {
       cpuMonitor.trackRole("labManager", () =>
         labManager.run(Game.rooms[roomState.roomName]),
       );
@@ -902,7 +936,7 @@ module.exports = {
           factoryManager.run(roomState),
         );
       }
-      if (systems.powerSpawnManager && energyPolicy.allows(roomState.room, "powerSpawnManager")) {
+      if (systems.powerSpawnManager) {
         cpuMonitor.trackRole("powerSpawnManager", () =>
           powerSpawnManager.run(roomState),
         );

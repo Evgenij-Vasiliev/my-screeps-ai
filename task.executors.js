@@ -1,4 +1,5 @@
 const energySource = require("energySource");
+const energyPolicy = require("./energy.policy");
 const { STORAGE, TERMINAL_SUPPLY, CONTROLLER } = require("./constants");
 
 /**
@@ -47,8 +48,7 @@ function resolveTarget(id) {
  */
 function taskEnergyLimit(task) {
   if (!task || typeof task.maxEnergy !== "number") return Infinity;
-  const spent =
-    typeof task.energyTaken === "number" ? task.energyTaken : 0;
+  const spent = typeof task.energyTaken === "number" ? task.energyTaken : 0;
   const contract =
     typeof task.budgetCharged === "number"
       ? Math.min(task.maxEnergy, task.budgetCharged)
@@ -64,28 +64,44 @@ function taskEnergyLimit(task) {
 function withdrawForTask(creep, task) {
   // Контракт уже исчерпан: повторно не набираем, иначе задача будет
   // бесконечно пополняться после каждой доставки.
-  if (task && typeof task.maxEnergy === "number" && taskEnergyLimit(task) <= 0) {
+  if (
+    creep.memory.ignoreReserves !== true &&
+    task &&
+    typeof task.maxEnergy === "number" &&
+    taskEnergyLimit(task) <= 0
+  ) {
     return false;
   }
 
   // Вместимость рюкзака важнее размера задачи. Любой крип — обычный или
   // бустнутый — заправляется на всё свободное место, а не на 200/500/600
   // из контракта. Излишек используется следующей задачей.
-  const limit = creep.store.getFreeCapacity(RESOURCE_ENERGY);
+  // Забор не больше остатка бюджета направления: лимит действует в момент
+  // снятия из Storage. Math.floor, потому что remaining бывает дробным.
+  const limit = Math.floor(
+    Math.min(
+      creep.store.getFreeCapacity(RESOURCE_ENERGY),
+      creep.memory.ignoreReserves === true
+        ? Infinity
+        : energyPolicy.directionRemaining(task),
+    ),
+  );
   if (limit <= 0) return false;
 
-  const before = (creep.store && creep.store[RESOURCE_ENERGY]) || 0;
   const withdrawn = energySource.withdrawFromStorage(creep, false, limit);
   if (!withdrawn) return false;
 
-  const after = (creep.store && creep.store[RESOURCE_ENERGY]) || 0;
-  const delta = after - before;
+  const delta = creep._lastWithdraw || 0;
   if (delta > 0 && typeof task.maxEnergy === "number") {
     const contract =
       typeof task.budgetCharged === "number"
         ? Math.min(task.maxEnergy, task.budgetCharged)
         : task.maxEnergy;
-    task.energyTaken = Math.min(contract, (task.energyTaken || 0) + delta);
+    const takenBefore = task.energyTaken || 0;
+    const takenAfter = Math.min(contract, takenBefore + delta);
+    task.energyTaken = takenAfter;
+    // Бюджет тратится по факту: списываем всё снятое из Storage.
+    energyPolicy.chargeExcessWithdrawal(task, delta);
   }
   return true;
 }
@@ -701,9 +717,8 @@ function executeFillPowerSpawnEnergy(creep, task) {
 
   const targetFull = target.store.getFreeCapacity(RESOURCE_ENERGY) === 0;
 
-  // source нужен только двум веткам: забору (ниже) и обратному сбросу при
-  // полном target. Резолвится по факту нужды, а не заранее: крип, который
-  // просто везёт энергию в неполный powerSpawn, не платит за него вовсе.
+  // source нужен только забору (ниже). Резолвится по факту нужды, а не заранее:
+  // крип, который просто везёт энергию в неполный powerSpawn, не платит за него вовсе.
   let source = null;
 
   if (!creep.memory.working) {
@@ -718,7 +733,18 @@ function executeFillPowerSpawnEnergy(creep, task) {
       return "SKIP";
     }
 
-    const result = creep.withdraw(source, RESOURCE_ENERGY);
+    // Забор считаем по факту: количество задаём явно и списываем в бюджет
+    // направления powerSpawn (раньше этот забор шёл мимо учёта).
+    const amount = Math.min(
+      creep.store.getFreeCapacity(RESOURCE_ENERGY),
+      source.store[RESOURCE_ENERGY] || 0,
+    );
+    if (amount <= 0) {
+      delete creep.memory.working;
+      return "DONE";
+    }
+
+    const result = creep.withdraw(source, RESOURCE_ENERGY, amount);
 
     if (result === ERR_NOT_IN_RANGE) {
       creep.travelTo(source);
@@ -726,6 +752,7 @@ function executeFillPowerSpawnEnergy(creep, task) {
     }
 
     if (result === OK) {
+      energyPolicy.chargeDirectWithdrawal("powerSpawn", amount);
       return "CONTINUE";
     }
 
@@ -749,29 +776,9 @@ function executeFillPowerSpawnEnergy(creep, task) {
     return "SKIP";
   }
 
-  // Target полон, но рюкзак ещё не пуст — сбрасываем обратно в source (storage).
-  // Здесь source может быть ещё не резолвлен: фаза забора выше не исполнялась
-  // (крип вошёл уже с грузом), поэтому резолвим его тут, по факту нужды.
-  const dropTarget = source || resolveTarget(task.sourceId);
-
-  if (!dropTarget) {
-    delete creep.memory.working;
-    return "SKIP";
-  }
-
-  const dropResult = creep.transfer(dropTarget, RESOURCE_ENERGY);
-
-  if (dropResult === ERR_NOT_IN_RANGE) {
-    creep.travelTo(dropTarget);
-    return "CONTINUE";
-  }
-
-  if (dropResult === OK) {
-    return "CONTINUE";
-  }
-
+  // Target полон: остаток энергии остаётся в рюкзаке для следующей задачи.
   delete creep.memory.working;
-  return "SKIP";
+  return "DONE";
 }
 
 function isValidRepairTask(task) {

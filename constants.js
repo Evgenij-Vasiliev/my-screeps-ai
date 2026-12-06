@@ -99,17 +99,17 @@ const BUDGET = {
   // буфер — резерв на непредвиденное.
   // Сумма SHARES обязана оставаться 10 000 — проверяет tests/energy.budget.test.js.
   SHARES: {
-    storage: 1000, // 10% = 3 600 — не задача, гарантированный рост Storage
-    spawn: 3050, // 30.5% = 10 980 — флот: 36.6/тик (замер 35 крипов, 50 700/смена)
-    controller: 300, // 3% = 1 080 — 1 задача upgradeController
-    towers: 900, // 9% = 3 240 — заливка башен
-    repair: 450, // 4.5% = 1 620 — repairStructures (только не-дороги)
-    build: 300, // 3% = 1 080 — 1 задача buildStructures
-    factory: 2200, // 22% = 7 920 — 13 партий по 600 = 650 батарей за период
-    labs: 900, // 9% = 3 240 — энергия лаб + бусты (стратегический KH/UO)
+    storage: 1900, // 19% = 6 840 — не задача, гарантированный рост Storage
+    spawn: 3950, // 39.5% = 14 220 — флот: 36.6/тик (замер 35 крипов, 50 700/смена) + запас
+    controller: 100, // 1% = 360 — апгрейд почти не используется
+    towers: 1200, // 12% = 4 320 — заливка башен
+    repair: 200, // 2% = 720 — repairStructures (только не-дороги)
+    build: 100, // 1% = 360 — стройка почти не используется
+    factory: 1300, // 13% = 4 680 — партии батарей
+    labs: 150, // 1.5% = 540 — энергия лаб + бусты
     terminal: 450, // 4.5% = 1 620 — fillTerminalEnergy + fillTerminalResources
-    powerSpawn: 0, // 0 = 0 — структур powerSpawn в империи нет (замер)
-    buffer: 450, // 4.5% = 1 620 — резерв на непредвиденное, остаток в Storage
+    powerSpawn: 400, // 4% = 1 440 — заправка PowerSpawn энергией
+    buffer: 250, // 2.5% = 900 — резерв под экспансию в SK-комнату
   },
   START_CREDITS: {
     spawn: 300,
@@ -877,7 +877,7 @@ const TERMINAL_NETWORK = {
   RESOURCE_SURPLUS_ABOVE: 10000, // суммарный запас выше этого — донор
   RESOURCE_DEFICIT_BELOW: 2000, // суммарный запас ниже этого — получатель
   RESOURCE_TARGET: 5000, // до какого уровня докидываем получателю
-  ENERGY_FLOOR: 10000, // сколько энергии донор оставляет после отправки
+  ENERGY_FLOOR: TERMINAL_SUPPLY.ENERGY_MIN, // донор не опускается ниже нижнего предела терминала
   STATUS_INTERVAL: 50, // раз в сколько тиков писать статус
 };
 
@@ -959,5 +959,4 @@ Object.assign(module.exports.TERMINAL_NETWORK, {
   LAB_KEEP: 1000,
   LAB_SHIP_AMOUNT: 3000, // объём одной поставки реагента
   LAB_SENDS_PER_TICK: 3,
-  PRIORITY_ENERGY_FLOOR: 10000,
 });
