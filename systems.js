@@ -5,7 +5,7 @@
  * false — система выключена
  *
  * Комнаты выключаются по имени комнаты, например:  E35S37: false,
- * Здесь больше ничего нет — только тумблеры.
+ * Кроме тумблеров здесь живут рычаги управления: budgetShares — доли бюджета энергии по направлениям.
  */
 module.exports = {
   // ── империя ────────────────────────────────────────────────
@@ -119,7 +119,7 @@ module.exports = {
       {
         role: "worker",
         count: 0,
-        tasks: ["buildStructures"],
+        tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
       },
@@ -142,8 +142,8 @@ module.exports = {
       {
         role: "worker",
         count: 0,
-        tasks: ["fillSpawnsExtensions"],
-        body: { work: 0, carry: 1, move: 1 },
+        tasks: ["upgradeController"],
+        body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
       },
       {
@@ -165,15 +165,15 @@ module.exports = {
       {
         role: "worker",
         count: 0,
-        tasks: ["buildStructures"],
+        tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
       },
       {
         role: "worker",
         count: 0,
-        tasks: ["fillFactoryEnergy", "collectFactoryBattery"],
-        body: { work: 0, carry: 12, move: 6 },
+        tasks: ["fillSpawnsExtensions"],
+        body: { work: 0, carry: 1, move: 1 },
         ignoreReserves: true,
       },
     ],
@@ -181,8 +181,8 @@ module.exports = {
       {
         role: "worker",
         count: 0,
-        tasks: ["fillSpawnsExtensions"],
-        body: { work: 0, carry: 1, move: 1 },
+        tasks: ["upgradeController"],
+        body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
       },
       {
@@ -197,7 +197,7 @@ module.exports = {
       {
         role: "worker",
         count: 0,
-        tasks: ["buildStructures"],
+        tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
       },
@@ -231,6 +231,23 @@ module.exports = {
     marketSell: true,
     marketBuy: true,
     powerSpawn: true,
+  },
+
+  // ── бюджет энергии: доли направлений ───────────────────────
+  // Рычаг управления. Лимит направления за период = доход периода × доля / 10000.
+  // Сумма долей обязана оставаться 10 000.
+  budgetShares: {
+    storage: 1900, // гарантированный рост Storage
+    spawn: 3950, // содержание флота
+    controller: 100,
+    towers: 1200,
+    repair: 200,
+    build: 100,
+    factory: 1300, // источник кредитов
+    labs: 150,
+    terminal: 450,
+    powerSpawn: 400,
+    buffer: 250, // копится под экспансию в SK-комнату, не трогать
   },
 
   // ── комнаты (по имени комнаты) ─────────────────────────────

@@ -13,7 +13,7 @@
  *   - комнате, у которой недобор есть (или спавн занят, или не хватило
  *     энергии), проверка идёт каждый тик, как и раньше;
  *   - свободный спавн ищется ЛЕНИВО — только когда роль действительно
- *     недобрана и прошла проверки upgrader/mineralMiner.
+ *     недобрана и прошла проверки mineralMiner.
  * Цена шлюза: решение о спавне может опоздать до SCAN_INTERVAL тиков после
  * неожиданной смерти крипа. Откат поведения — SPAWN.SCAN_INTERVAL: 1.
  *
@@ -330,12 +330,6 @@ function run(roomState) {
     // пачка одновременных спавнов выедает расширения.
     if (SPAWN.SOFT_ROLES[role] && softEnergyBlocked(roomState)) continue;
 
-    if (
-      role === "upgrader" &&
-      roomState.room.controller.ticksToDowngrade > 100000
-    )
-      continue;
-
     if (role === "mineralMiner") {
       // amount уже в состоянии — резолвить минерал заново не нужно.
       if (!roomState.mineral || !roomState.mineral.extractorId) continue;
@@ -379,7 +373,10 @@ function run(roomState) {
       //     reserver/remoteMiner/remoteHauler при квоте 2, спавны простаивали).
       // Но если заменять некого, а слоты уже заняты — в том числе спавнящейся
       // заменой, которая занимает слот СРАЗУ, — третьего крипа не ставим.
-      if (!leaving && countRoleSlots(roomState.creeps, role, roomName) >= quota) {
+      if (
+        !leaving &&
+        countRoleSlots(roomState.creeps, role, roomName) >= quota
+      ) {
         continue;
       }
     }

@@ -18,13 +18,7 @@ const factoryManager = require("factory.manager");
 const powerSpawnManager = require("powerSpawn.manager");
 const linkManager = require("linkManager");
 const roleTower = require("role.tower");
-
-const roleHarvester = require("role.harvester");
-const roleUpgrader = require("role.upgrader");
-const roleBuilder = require("role.builder");
-const roleRepairer = require("role.repairer");
 const roleMiner = require("role.miner");
-const roleTowerSupplier = require("role.towerSupplier");
 const roleLinkWorker = require("role.linkWorker");
 const roleLabWorker = require("lab.worker");
 const roleMineralMiner = require("role.mineralMiner");
@@ -46,12 +40,7 @@ const labManager = require("lab.manager");
 const boostManager = require("boost.manager");
 
 const ROLES = {
-  harvester: roleHarvester,
-  upgrader: roleUpgrader,
-  builder: roleBuilder,
-  repairer: roleRepairer,
   miner: roleMiner,
-  towerSupplier: roleTowerSupplier,
   linkWorker: roleLinkWorker,
   labWorker: roleLabWorker,
   mineralMiner: roleMineralMiner,
@@ -250,8 +239,7 @@ function getWallsAndRamparts(roomState) {
  * При этом потребитель, читающий список каждый тик, — генератор
  * repair-задач — берёт числа из кэша сканера (task.generators.js,
  * generateRepairStructures) и эту функцию не трогает вовсе: она вызывается
- * башнями раз в TOWER.REPAIR_INTERVAL тиков (runTowerLogic ниже) и
- * потенциально ролью repairer.
+ * башнями раз в TOWER.REPAIR_INTERVAL тиков (runTowerLogic ниже).
  *
  * Второй замер (раздел 13) показал, что дорогая часть — не дороги, а ГРУППЫ
  * структур: 0.12080 CPU/тик на резолв 366 объектов при нуле повреждённых
@@ -603,8 +591,8 @@ module.exports = {
   // башен у каждой комнаты свой, см. комментарий к функции.
   isTowerRepairTick,
 
-  // Экспортируется для генератора repair-задач (task.generators.js) и роли
-  // repairer: список повреждённых структур комнаты собирается лениво.
+  // Экспортируется для генератора repair-задач (task.generators.js):
+  // список повреждённых структур комнаты собирается лениво.
   getDamagedStructures,
 
   /**
@@ -661,10 +649,8 @@ module.exports = {
 
     // Повреждённые структуры больше НЕ собираются здесь (вариант B плана):
     // список строится лениво, при первом обращении через
-    // getDamagedStructures (см. её комментарий). После правки 29.09.2026 его
-    // читает только роль repairer (roomState.damagedStructures), а она не
-    // спавнится (SPAWN_QUOTA.repairer = 0): башни берут цель из чисел кэша
-    // сканера (pickRepairTarget), а генератор repair-задач — тоже числами.
+    // getDamagedStructures (см. её комментарий). Башни берут цель из чисел
+    // кэша сканера (pickRepairTarget), а генератор repair-задач — тоже числами.
 
     // Источники энергии — статичны, резолвятся из кэша
     const sources = resolveByIds(cache.sourceIds);

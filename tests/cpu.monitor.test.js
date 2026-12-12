@@ -86,16 +86,31 @@ console.log("\n2. Накопители живут в heap и считают ср
 const snap = cpuMonitor.snapshot();
 check("окно содержит 1 тик", snap.windowCount === 1, String(snap.windowCount));
 check("average = 1.0", snap.average === 1.0, String(snap.average));
-check("подсистемы записаны в heap", snap.roleCPU.towers === 0, String(snap.roleCPU.towers));
+check(
+  "подсистемы записаны в heap",
+  snap.roleCPU.towers === 0,
+  String(snap.roleCPU.towers),
+);
 
 console.log("\n3. Тик отчёта — единственная запись в Memory");
 creepScans = 0;
 runTick(CPU.REPORT_INTERVAL, 2.0, true);
 check("Memory.cpuStats записан", !!global.Memory.cpuStats);
-check("creeps посчитаны", global.Memory.cpuStats.creeps === 3, String(global.Memory.cpuStats.creeps));
+check(
+  "creeps посчитаны",
+  global.Memory.cpuStats.creeps === 3,
+  String(global.Memory.cpuStats.creeps),
+);
 check("bucket записан", global.Memory.cpuStats.bucket === 10000);
-check("average = (1.0 + 2.0) / 2", global.Memory.cpuStats.average === 1.5, String(global.Memory.cpuStats.average));
-check("subsystems — среднее за интервал", global.Memory.cpuStats.subsystems.towers === 0);
+check(
+  "average = (1.0 + 2.0) / 2",
+  global.Memory.cpuStats.average === 1.5,
+  String(global.Memory.cpuStats.average),
+);
+check(
+  "subsystems — среднее за интервал",
+  global.Memory.cpuStats.subsystems.towers === 0,
+);
 check(
   "Game.creeps прочитан только в тик отчёта",
   creepScans === 1,
@@ -125,9 +140,15 @@ console.log("\n6. Подробный режим по крипам — по ум�
 global.Game.time = 0;
 cpuNow = 0;
 cpuMonitor.startTick();
-check("verboseEnabled() === false без флага и без автозамера", cpuMonitor.verboseEnabled() === false);
+check(
+  "verboseEnabled() === false без флага и без автозамера",
+  cpuMonitor.verboseEnabled() === false,
+);
 global.Memory.cpuMonitorVerbose = true;
-check("verboseEnabled() === true после флага", cpuMonitor.verboseEnabled() === true);
+check(
+  "verboseEnabled() === true после флага",
+  cpuMonitor.verboseEnabled() === true,
+);
 delete global.Memory.cpuMonitorVerbose;
 cpuMonitor.endTick();
 
@@ -135,7 +156,11 @@ console.log("\n7. Сброс окна на AVERAGE_WINDOW тиках");
 cpuMonitor.startTick();
 cpuMonitor.endTick();
 const s = cpuMonitor.snapshot();
-check("окно сброшено или растёт корректно", s.windowCount >= 0 && s.windowCount < CPU.AVERAGE_WINDOW, String(s.windowCount));
+check(
+  "окно сброшено или растёт корректно",
+  s.windowCount >= 0 && s.windowCount < CPU.AVERAGE_WINDOW,
+  String(s.windowCount),
+);
 
 console.log("\n8. Verbose-режим: разбивка по РОЛЯМ (не по крипам)");
 // Ручной флаг проверяем в чистом виде: false запрещает и автозамер (Шаг 7),
@@ -154,29 +179,36 @@ global.Game.time = CPU.REPORT_INTERVAL; // тик отчёта → subsystems = 
 cpuNow = 0;
 cpuMonitor.startTick();
 // Три крипа двух ролей ровно как в runCreepLogic: trackRole(role, ...).
-cpuNow = 0.1; cpuMonitor.trackRole("harvester", () => { cpuNow = 0.2; });
-cpuMonitor.trackRole("harvester", () => { cpuNow = 0.4; });
-cpuMonitor.trackRole("upgrader", () => { cpuNow = 0.55; });
+cpuNow = 0.1;
+cpuMonitor.trackRole("linkWorker", () => {
+  cpuNow = 0.2;
+});
+cpuMonitor.trackRole("linkWorker", () => {
+  cpuNow = 0.4;
+});
+cpuMonitor.trackRole("miner", () => {
+  cpuNow = 0.55;
+});
 cpuMonitor.endTick();
 
 const verboseSnap = cpuMonitor.snapshot();
 check(
-  "два крипа-харвестера сложились в одну роль",
-  Math.abs(verboseSnap.roleCPU.harvester - 0.3) < 1e-9,
-  String(verboseSnap.roleCPU.harvester),
+  "два крипа одной роли сложились в одну запись",
+  Math.abs(verboseSnap.roleCPU.linkWorker - 0.3) < 1e-9,
+  String(verboseSnap.roleCPU.linkWorker),
 );
 check(
   "роль крипа — отдельный ключ от другой роли",
-  Math.abs(verboseSnap.roleCPU.upgrader - 0.15) < 1e-9,
-  String(verboseSnap.roleCPU.upgrader),
+  Math.abs(verboseSnap.roleCPU.miner - 0.15) < 1e-9,
+  String(verboseSnap.roleCPU.miner),
 );
 check(
   "разбивка по ролям дошла до Memory.cpuStats.subsystems",
   // Шаг 7: знаменатель — число ПРОФИЛИРОВАННЫХ тиков окна, а не всё окно
   // (иначе при профилировании по требованию цифры занижались бы в разы).
   // Тик профилирован один → 0.3 / 1 и 0.15 / 1.
-  Math.abs(global.Memory.cpuStats.subsystems.harvester - 0.3) < 1e-9 &&
-    Math.abs(global.Memory.cpuStats.subsystems.upgrader - 0.15) < 1e-9,
+  Math.abs(global.Memory.cpuStats.subsystems.linkWorker - 0.3) < 1e-9 &&
+    Math.abs(global.Memory.cpuStats.subsystems.miner - 0.15) < 1e-9,
   JSON.stringify(global.Memory.cpuStats.subsystems),
 );
 delete global.Memory.cpuMonitorVerbose;
@@ -273,11 +305,18 @@ const profiledBusy = cpuMonitor.snapshot().profiledTicks;
 global.Game.time = 2;
 cpuNow = 0; // счётчик ТЕКУЩЕГО тика специально нулевой: сигнал — прошлый тик
 cpuMonitor.startTick();
-check("subsystemsEnabled() === false", cpuMonitor.subsystemsEnabled() === false);
+check(
+  "subsystemsEnabled() === false",
+  cpuMonitor.subsystemsEnabled() === false,
+);
 const probeBefore = callbacks;
 cpuNow += 0.4; // колбэк обязан исполниться, но НЕ помериться
 probeTick();
-check("колбэк всё равно исполнен", callbacks === probeBefore + 1, String(callbacks));
+check(
+  "колбэк всё равно исполнен",
+  callbacks === probeBefore + 1,
+  String(callbacks),
+);
 check("записи роли нет", cpuMonitor.snapshot().roleCPU.probe === undefined);
 cpuMonitor.endTick();
 check(
@@ -316,16 +355,27 @@ creepScans = 0;
 global.Game.time = CPU.REPORT_INTERVAL * 2;
 cpuNow = 0;
 cpuMonitor.startTick();
-check("гейт закрыт по среднему прошлого тика", cpuMonitor.subsystemsEnabled() === false);
+check(
+  "гейт закрыт по среднему прошлого тика",
+  cpuMonitor.subsystemsEnabled() === false,
+);
 cpuMonitor.endTick();
 check(
   "subsystems — прошлый срез, а не пересчёт",
   global.Memory.cpuStats.subsystems.towers === 0.5,
   JSON.stringify(global.Memory.cpuStats.subsystems),
 );
-check("creeps = 0 (перепись не делалась)", global.Memory.cpuStats.creeps === 0, String(global.Memory.cpuStats.creeps));
+check(
+  "creeps = 0 (перепись не делалась)",
+  global.Memory.cpuStats.creeps === 0,
+  String(global.Memory.cpuStats.creeps),
+);
 check("Game.creeps не читался", creepScans === 0, String(creepScans));
-check("bucket записан", global.Memory.cpuStats.bucket === 10000, String(global.Memory.cpuStats.bucket));
+check(
+  "bucket записан",
+  global.Memory.cpuStats.bucket === 10000,
+  String(global.Memory.cpuStats.bucket),
+);
 
 console.log("\n10.5 Отчёт: знаменатель — число профилированных тиков, не окно");
 // Тик 9 профилирован, тик 10 профилирован (гейт открыт: среднее 1.0 из 20),
@@ -413,7 +463,10 @@ global.Game.time = CPU.VERBOSE_INTERVAL - 1;
 global.Memory.cpuMonitorVerbose = false;
 cpuNow = 0;
 cpuMonitor.startTick();
-check("ручной false запрещает автозамер", cpuMonitor.verboseEnabled() === false);
+check(
+  "ручной false запрещает автозамер",
+  cpuMonitor.verboseEnabled() === false,
+);
 cpuMonitor.endTick();
 
 console.log("\n10.8 Ручной флаг и гейт: подчиняется, когда гейт закрыт");
@@ -439,15 +492,23 @@ global.Game.time = 2;
 cpuNow = 0;
 cpuMonitor.startTick();
 check("гейт открыт", cpuMonitor.subsystemsEnabled() === true);
-check("ручной verbose включён вне расписания автозамера", cpuMonitor.verboseEnabled() === true);
+check(
+  "ручной verbose включён вне расписания автозамера",
+  cpuMonitor.verboseEnabled() === true,
+);
 cpuMonitor.endTick();
 delete global.Memory.cpuMonitorVerbose;
 
 console.log("\n11. Гейт виден в срезе и в исходнике");
-const finalSrc = fs.readFileSync(path.join(__dirname, "..", "cpuMonitor.js"), "utf8");
+const finalSrc = fs.readFileSync(
+  path.join(__dirname, "..", "cpuMonitor.js"),
+  "utf8",
+);
 check(
   "решение принимается в startTick по среднему прошлого тика",
-  /avg <= Game\.cpu\.limit \* CPU\.DETAIL_GATE_PCT && bucket === CPU\.FULL_BUCKET/.test(finalSrc),
+  /avg <= Game\.cpu\.limit \* CPU\.DETAIL_GATE_PCT && bucket === CPU\.FULL_BUCKET/.test(
+    finalSrc,
+  ),
 );
 check(
   "без замера колбэк исполняется напрямую",
@@ -463,5 +524,7 @@ check(
   `DETAIL_GATE_PCT=${CPU.DETAIL_GATE_PCT}, VERBOSE_INTERVAL=${CPU.VERBOSE_INTERVAL}`,
 );
 
-console.log(`\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`);
+console.log(
+  `\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`,
+);
 process.exit(failed === 0 ? 0 : 1);

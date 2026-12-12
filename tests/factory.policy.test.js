@@ -100,7 +100,7 @@ function roomState(energy, battery, factoryEnergy) {
   return { roomName: name, room: Game.rooms[name], storage, factory };
 }
 function tasks(room, type) {
-  return (Memory.rooms[room].tasks[type] || []);
+  return Memory.rooms[room].tasks[type] || [];
 }
 
 console.log("1. Запас батареек не блокирует fillFactoryEnergy");
@@ -114,14 +114,20 @@ console.log("1. Запас батареек не блокирует fillFactoryE
 
   const target = roomState(210000, 20000, 0);
   taskGenerators.generateFillFactoryEnergy(target);
-  check("при ровно 20 000 задача создана", tasks(target.roomName, "fillFactoryEnergy").length === 1);
+  check(
+    "при ровно 20 000 задача создана",
+    tasks(target.roomName, "fillFactoryEnergy").length === 1,
+  );
 }
 
 console.log("\n2. Нет потребности — нет задачи");
 {
   const full = roomState(250000, 71200, FACTORY.BATCH_ENERGY);
   taskGenerators.generateFillFactoryEnergy(full);
-  check("полная энергия — задачи нет", tasks(full.roomName, "fillFactoryEnergy").length === 0);
+  check(
+    "полная энергия — задачи нет",
+    tasks(full.roomName, "fillFactoryEnergy").length === 0,
+  );
 }
 
 console.log("\n3. Производство не зависит от стока");
@@ -143,14 +149,42 @@ console.log("\n4. Бюджет: полная стоимость и недост�
   // фабрика упирается в свой остаток, как и любое другое направление.
   delete Memory.energyBudget;
   const state = energyPolicy.budgetStatus();
-  check("лимит factory 6 600", state.limits.factory === 6600, state.limits.factory);
+  const expectedFactory = Math.floor(
+    (state.income * systems.budgetShares.factory) / 10000,
+  );
+  check(
+    "лимит factory по budgetShares",
+    state.limits.factory === expectedFactory,
+    state.limits.factory,
+  );
   state.remaining.factory = 600;
   state.remaining.spawn = 8010;
   const t = { direction: "factory", maxEnergy: 600 };
-  check("достаточный бюджет списывает 600", energyPolicy.tryChargeTaskBudget(t) === true);
-  check("остаток 0", energyPolicy.budgetStatus().remaining.factory === 0);
-  check("недостаточный бюджет не списывает", energyPolicy.tryChargeTaskBudget({ direction: "factory", maxEnergy: 600 }) === false);
-  check("spawn не затронут", energyPolicy.budgetStatus().remaining.spawn === 8010, energyPolicy.budgetStatus().remaining.spawn);
+  check(
+    "достаточный бюджет разрешает задачу",
+    energyPolicy.tryChargeTaskBudget(t) === true,
+  );
+  check(
+    "при выдаче остаток не списывается",
+    energyPolicy.budgetStatus().remaining.factory === 600,
+  );
+  energyPolicy.chargeExcessWithdrawal(t, 600);
+  check(
+    "остаток 0 после снятия 600",
+    energyPolicy.budgetStatus().remaining.factory === 0,
+  );
+  check(
+    "пустой бюджет отклоняет задачу",
+    energyPolicy.tryChargeTaskBudget({
+      direction: "factory",
+      maxEnergy: 600,
+    }) === false,
+  );
+  check(
+    "spawn не затронут",
+    energyPolicy.budgetStatus().remaining.spawn === 8010,
+    energyPolicy.budgetStatus().remaining.spawn,
+  );
 }
 
 console.log("\n5. Несколько фабрик — общий бюджет");
@@ -159,11 +193,24 @@ console.log("\n5. Несколько фабрик — общий бюджет");
   const b = roomState(250000, 71200, 0);
   taskGenerators.generateFillFactoryEnergy(a);
   taskGenerators.generateFillFactoryEnergy(b);
-  check("задача A создана", tasks(a.roomName, "fillFactoryEnergy").length === 1);
-  check("задача B создана", tasks(b.roomName, "fillFactoryEnergy").length === 1);
+  check(
+    "задача A создана",
+    tasks(a.roomName, "fillFactoryEnergy").length === 1,
+  );
+  check(
+    "задача B создана",
+    tasks(b.roomName, "fillFactoryEnergy").length === 1,
+  );
   const budget = energyPolicy.budgetStatus();
-  check("бюджет factory общий", budget.limits.factory === 6600);
+  check(
+    "бюджет factory общий",
+    budget.limits.factory ===
+      Math.floor((budget.income * systems.budgetShares.factory) / 10000),
+    budget.limits.factory,
+  );
 }
 
-console.log(`\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`);
+console.log(
+  `\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`,
+);
 process.exit(failed === 0 ? 0 : 1);

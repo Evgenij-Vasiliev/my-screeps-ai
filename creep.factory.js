@@ -9,7 +9,16 @@ const { CREEP_BODIES, SPAWN, LAB_BOOST } = require("./constants");
 const PART_COST =
   typeof BODYPART_COST !== "undefined"
     ? BODYPART_COST
-    : { work: 100, carry: 50, move: 50, tough: 10, attack: 80, ranged_attack: 150, heal: 250, claim: 600 };
+    : {
+        work: 100,
+        carry: 50,
+        move: 50,
+        tough: 10,
+        attack: 80,
+        ranged_attack: 150,
+        heal: 250,
+        claim: 600,
+      };
 
 function bodyCost(body) {
   let sum = 0;
@@ -58,7 +67,10 @@ function boostReady(roomName, role, resource) {
   const mem = Memory.rooms && Memory.rooms[roomName];
   const map = (mem && mem.boostLabs) || null;
   const fallback = LAB_BOOST.BOOST_LAB && LAB_BOOST.BOOST_LAB[roomName];
-  const labId = map && map[resource] || fallback && fallback[resource] || mem && mem.boostLab;
+  const labId =
+    (map && map[resource]) ||
+    (fallback && fallback[resource]) ||
+    (mem && mem.boostLab);
   if (!labId || typeof Game.getObjectById !== "function") return false;
 
   const lab = Game.getObjectById(labId);
@@ -119,12 +131,6 @@ const factory = {
         },
       };
     },
-
-    towerSupplier: () => ({
-      body: prepareBody(CREEP_BODIES.towerSupplier),
-      memory: {},
-    }),
-
     linkWorker: () => ({
       body: prepareBody(CREEP_BODIES.linkWorker),
       memory: {},
@@ -134,29 +140,6 @@ const factory = {
       body: prepareBody(CREEP_BODIES.labWorker),
       memory: {},
     }),
-
-    harvester: () => ({
-      body: prepareBody(CREEP_BODIES.harvester),
-      memory: {
-        state: "harvesting",
-      },
-    }),
-
-    upgrader: () => ({
-      body: prepareBody(CREEP_BODIES.upgrader),
-      memory: {},
-    }),
-
-    builder: () => ({
-      body: prepareBody(CREEP_BODIES.builder),
-      memory: {},
-    }),
-
-    repairer: () => ({
-      body: prepareBody(CREEP_BODIES.repairer),
-      memory: {},
-    }),
-
     worker: spawn => ({
       body: prepareBody(
         boostReady(spawn && spawn.room ? spawn.room.name : "", "worker", "KH")

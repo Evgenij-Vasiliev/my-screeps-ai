@@ -92,8 +92,6 @@ function oldRun(rs) {
     const quota = Q[role];
     if (!quota) continue;
     if ((counts[role] || 0) >= quota) continue;
-    if (role === "upgrader" && rs.room.controller.ticksToDowngrade > 100000)
-      continue;
     if (role === "mineralMiner") {
       if (!rs.mineral || !rs.mineral.extractorId) continue;
       if (rs.mineral.amount < MIN) continue;
@@ -136,10 +134,16 @@ const f = bench("F новый run, шлюз снят (недобор кажды�
   spawnManager.run(rs);
 });
 
-console.log(`\nE - A = ${(e - a).toFixed(1)} нс/тик  (эффект шлюза + ленивого find)`);
-console.log(`F - A = ${(f - a).toFixed(1)} нс/тик  (худший случай: скан каждый тик)`);
 console.log(
-  `в переводе на 1 комнату и 1 тик: E ${(e / NANO).toFixed(4)} µCPU против A ${(a / NANO).toFixed(4)} µCPU`,
+  `\nE - A = ${(e - a).toFixed(1)} нс/тик  (эффект шлюза + ленивого find)`,
+);
+console.log(
+  `F - A = ${(f - a).toFixed(1)} нс/тик  (худший случай: скан каждый тик)`,
+);
+console.log(
+  `в переводе на 1 комнату и 1 тик: E ${(e / NANO).toFixed(4)} µCPU против A ${(
+    a / NANO
+  ).toFixed(4)} µCPU`,
 );
 console.log(
   "\nЭто Node, а не изолят Screeps: цифры годятся только на знак и порядок разницы.",

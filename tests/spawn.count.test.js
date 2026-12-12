@@ -46,7 +46,8 @@ global.CLAIM = "claim";
 // На шарде lodash доступен как глобал _ — в Node его нужно подставить.
 // creep.factory.blueprints.miner использует _.some.
 global._ = {
-  some: (collection, predicate) => Object.keys(collection).some(k => predicate(collection[k])),
+  some: (collection, predicate) =>
+    Object.keys(collection).some(k => predicate(collection[k])),
 };
 global.Memory = { rooms: {} };
 global.Game = {
@@ -56,7 +57,12 @@ global.Game = {
   cpu: { getUsed: () => 0, bucket: 10000, limit: 20 },
 };
 
-const { SPAWN_QUOTA, SPAWN, PRESPAWN_THRESHOLD, REMOTE } = require("../constants");
+const {
+  SPAWN_QUOTA,
+  SPAWN,
+  PRESPAWN_THRESHOLD,
+  REMOTE,
+} = require("../constants");
 const spawnManager = require("../spawn.manager");
 const { countRoles } = spawnManager;
 
@@ -108,11 +114,6 @@ const creeps = [
   creep("linkWorker", 20), // ниже порога 30
   creep("linkWorker", 800),
   creep("mineralMiner", 1000),
-  creep("harvester", 1000), // квота 0
-  creep("builder", 1000), // квота 0
-  creep("upgrader", 1000), // квота 0
-  creep("repairer", 1000), // квота 0
-  creep("towerSupplier", 1000), // квота 0
   creep("unknownRole", 1000), // роли нет в квотах
 ];
 
@@ -132,26 +133,39 @@ for (const role in SPAWN_QUOTA) {
 }
 check("по всем спавнящимся ролям счёт совпал", mismatch === null, mismatch);
 const quotaRoles = Object.keys(SPAWN_QUOTA).filter(r => SPAWN_QUOTA[r] > 0);
-check("сравнено все роли с квотой > 0", compared === quotaRoles.length, compared + "/" + quotaRoles.length);
+check(
+  "сравнено все роли с квотой > 0",
+  compared === quotaRoles.length,
+  compared + "/" + quotaRoles.length,
+);
 
 console.log("\n2. Роли с нулевой квотой и чужие роли не считаются");
 const counts = countRoles(creeps);
-for (const role of [
-  "harvester",
-  "builder",
-  "upgrader",
-  "repairer",
-  "towerSupplier",
-  "unknownRole",
-]) {
-  check(`${role} отсутствует в счётчиках`, counts[role] === undefined, String(counts[role]));
+for (const role of ["unknownRole"]) {
+  check(
+    `${role} отсутствует в счётчиках`,
+    counts[role] === undefined,
+    String(counts[role]),
+  );
 }
 
 console.log("\n3. Порог PRESPAWN_THRESHOLD учитывается в том же проходе");
 check("worker: 2", counts.worker === 2, String(counts.worker));
-check("miner: 1 (уходящий не считается)", counts.miner === 1, String(counts.miner));
-check("linkWorker: 1 (уходящий не считается)", counts.linkWorker === 1, String(counts.linkWorker));
-check("mineralMiner: 1", counts.mineralMiner === 1, String(counts.mineralMiner));
+check(
+  "miner: 1 (уходящий не считается)",
+  counts.miner === 1,
+  String(counts.miner),
+);
+check(
+  "linkWorker: 1 (уходящий не считается)",
+  counts.linkWorker === 1,
+  String(counts.linkWorker),
+);
+check(
+  "mineralMiner: 1",
+  counts.mineralMiner === 1,
+  String(counts.mineralMiner),
+);
 
 console.log("\n4. Список проходится ровно один раз");
 let reads = 0;
@@ -164,7 +178,11 @@ const proxied = new Proxy(creeps, {
 reads = 0;
 countRoles(proxied);
 const onePass = reads;
-check("обращений к элементам = длине списка", onePass === creeps.length, String(onePass));
+check(
+  "обращений к элементам = длине списка",
+  onePass === creeps.length,
+  String(onePass),
+);
 
 // Для сравнения: столько же обращений делала прежняя схема (9 проходов).
 let legacyReads = 0;
@@ -253,8 +271,16 @@ const roomState = {
 
 resetGate();
 spawnManager.run(roomState);
-check("getObjectById по минералу не вызывался", mineralLookups === 0, String(mineralLookups));
-check("спавнов не было (все квоты набраны)", spawnCalls.length === 0, spawnCalls.join(","));
+check(
+  "getObjectById по минералу не вызывался",
+  mineralLookups === 0,
+  String(mineralLookups),
+);
+check(
+  "спавнов не было (все квоты набраны)",
+  spawnCalls.length === 0,
+  spawnCalls.join(","),
+);
 
 console.log("\n6. run(): спавнит ровно того, кого не хватает");
 // Убираем майнеров целиком: при квоте 1 это недобор -> должен спавниться miner.
@@ -262,7 +288,11 @@ roomState.creeps = roomState.creeps.filter(c => c.memory.role !== "miner");
 Memory.rooms.W1N1 = { minerSpots: [{ x: 10, y: 10 }] };
 resetGate();
 spawnManager.run(roomState);
-check("заспавнен miner", spawnCalls.length === 1 && spawnCalls[0] === "miner", spawnCalls.join(","));
+check(
+  "заспавнен miner",
+  spawnCalls.length === 1 && spawnCalls[0] === "miner",
+  spawnCalls.join(","),
+);
 
 console.log("\n7. Роль с нулевой квотой не спавнится никогда");
 spawnCalls.length = 0;
@@ -271,7 +301,7 @@ Memory.rooms.W1N1 = { minerSpots: [{ x: 10, y: 10 }] };
 resetGate();
 spawnManager.run(roomState);
 check(
-  "первым заспавнен не harvester/builder/upgrader",
+  "первым заспавнен не unknownRole",
   spawnCalls.length === 1 && SPAWN_QUOTA[spawnCalls[0]] > 0,
   spawnCalls.join(","),
 );
@@ -314,7 +344,10 @@ roomState.creeps = [];
 freeSpawnLabel.length = 0;
 resetGate();
 spawnManager.run(roomState);
-check("все спавны заняты — run выходит без спавна", freeSpawnLabel.length === 0);
+check(
+  "все спавны заняты — run выходит без спавна",
+  freeSpawnLabel.length === 0,
+);
 roomState.spawns = savedSpawns;
 
 console.log("\n9. Ленивый find: при полных квотах список спавнов не читается");
@@ -354,7 +387,11 @@ roomState.mineral = { id: "min1", extractorId: "ex1", amount: 0 }; // забло
 resetGate();
 spawnReads.n = 0;
 spawnManager.run(roomState);
-check("квоты полны — элементы списка спавнов не читались", spawnReads.n === 0, String(spawnReads.n));
+check(
+  "квоты полны — элементы списка спавнов не читались",
+  spawnReads.n === 0,
+  String(spawnReads.n),
+);
 
 roomState.creeps = []; // все квоты пусты -> спавн искать придётся
 roomState.mineral = { id: "min1", extractorId: "ex1", amount: 0 };
@@ -362,7 +399,11 @@ spawnCalls.length = 0;
 resetGate();
 spawnReads.n = 0;
 spawnManager.run(roomState);
-check("недобор есть — спавн найден и прочитан", spawnReads.n > 0, String(spawnReads.n));
+check(
+  "недобор есть — спавн найден и прочитан",
+  spawnReads.n > 0,
+  String(spawnReads.n),
+);
 check("и крип заспавнен", spawnCalls.length === 1, spawnCalls.join(","));
 roomState.spawns = savedSpawns2;
 
@@ -382,7 +423,8 @@ spawnManager.run(roomState); // первый скан: квоты полны, н
 const dueTick = global.__spawnGate[roomState.roomName];
 check(
   "шлюз выставил срок в будущем",
-  dueTick > global.Game.time && dueTick <= global.Game.time + SPAWN.SCAN_INTERVAL,
+  dueTick > global.Game.time &&
+    dueTick <= global.Game.time + SPAWN.SCAN_INTERVAL,
   `${dueTick} при Game.time ${global.Game.time}`,
 );
 roomState.creeps = countingArray(roomState.creeps, creepReads);
@@ -390,7 +432,11 @@ roomState.creeps = countingArray(roomState.creeps, creepReads);
 skipTicks(dueTick - global.Game.time - 1); // за тик до срока — внутри интервала
 creepReads.n = 0;
 spawnManager.run(roomState);
-check("внутри интервала роли не считались", creepReads.n === 0, String(creepReads.n));
+check(
+  "внутри интервала роли не считались",
+  creepReads.n === 0,
+  String(creepReads.n),
+);
 
 skipTicks(1); // срок наступил
 creepReads.n = 0;
@@ -407,12 +453,20 @@ roomState.creeps = fullFleet().filter(c => c.memory.role !== "miner");
 spawnCalls.length = 0;
 resetGate();
 spawnManager.run(roomState);
-check("недобор закрыт спавном", spawnCalls.length === 1 && spawnCalls[0] === "miner", spawnCalls.join(","));
+check(
+  "недобор закрыт спавном",
+  spawnCalls.length === 1 && spawnCalls[0] === "miner",
+  spawnCalls.join(","),
+);
 const creepReads2 = { n: 0 };
 roomState.creeps = countingArray(roomState.creeps, creepReads2);
 skipTicks(1);
 spawnManager.run(roomState);
-check("следующий тик — роли снова посчитаны", creepReads2.n === roomState.creeps.length, String(creepReads2.n));
+check(
+  "следующий тик — роли снова посчитаны",
+  creepReads2.n === roomState.creeps.length,
+  String(creepReads2.n),
+);
 
 console.log("\n12. Шлюз: нет спавнов — считать нечего, роли не читаются");
 roomState.spawns = [];
@@ -423,7 +477,11 @@ creepReads.n = 0;
 spawnManager.run(roomState);
 skipTicks(1);
 spawnManager.run(roomState);
-check("без спавнов роли не читались ни разу", creepReads.n === 0, String(creepReads.n));
+check(
+  "без спавнов роли не читались ни разу",
+  creepReads.n === 0,
+  String(creepReads.n),
+);
 roomState.spawns = savedSpawns2;
 
 /**
@@ -476,7 +534,11 @@ delete Memory.cpuSpawnProfile;
 spawnCalls.length = 0;
 resetGate();
 spawnManager.run(roomState);
-check("флаг не задан — Game.cpu.getUsed не вызывался", usedCalls === 0, String(usedCalls));
+check(
+  "флаг не задан — Game.cpu.getUsed не вызывался",
+  usedCalls === 0,
+  String(usedCalls),
+);
 const spawnsWithoutProfile = spawnCalls.slice();
 
 usedCalls = 0;
@@ -493,5 +555,7 @@ check(
 delete Memory.cpuSpawnProfile;
 resetGate();
 
-console.log(`\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`);
+console.log(
+  `\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`,
+);
 process.exit(failed === 0 ? 0 : 1);

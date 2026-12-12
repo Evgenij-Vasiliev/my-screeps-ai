@@ -217,9 +217,9 @@ function budgetState() {
     const limits = {};
     const remaining = {};
     const charged = {};
-    for (const direction in BUDGET.SHARES) {
+    for (const direction in systems.budgetShares) {
       const limit =
-        Math.floor((income * BUDGET.SHARES[direction]) / 10000) +
+        Math.floor((income * systems.budgetShares[direction]) / 10000) +
         (direction === "factory" ? overflowFactory : 0);
       limits[direction] = limit;
       // Стартовый кредит — 1–3 штатные задачи, чтобы не было простоя

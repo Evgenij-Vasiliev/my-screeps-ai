@@ -93,7 +93,7 @@ function makeTarget(freeCapacity) {
 }
 
 function makeStorage() {
-  return { id: "store1", store: {} };
+  return { id: "store1", store: { energy: 1000 } };
 }
 
 // Движок отдаёт 0 для ресурса, которого в складе нет: Store — это Proxy,
@@ -106,6 +106,9 @@ const RESOURCES_ALL = ["energy", "power", "battery"];
 function makeStore(resources) {
   return new Proxy(resources, {
     get(target, name) {
+      if (name === "getFreeCapacity") {
+        return () => 100 - (target.energy || 0);
+      }
       if (target[name] !== undefined) return target[name];
       if (typeof name === "string" && RESOURCES_ALL.indexOf(name) !== -1) {
         return 0;
@@ -169,21 +172,39 @@ function run(opts) {
 /* ── 1. Сброс груза при полном target ─────────────────────────────────── */
 console.log("1. Target полон, крип с грузом — сброс обратно в storage");
 {
-  const f = run({ freeCapacity: 0, energy: 50, working: true, withSource: true });
-  check("результат CONTINUE (раньше был SKIP)", f.result === "CONTINUE", f.result);
+  const f = run({
+    freeCapacity: 0,
+    energy: 50,
+    working: true,
+    withSource: true,
+  });
+  check("результат DONE", f.result === "DONE", f.result);
+  check("интентов нет", f.intents.length === 0, JSON.stringify(f.intents));
   check(
-    "интент: transfer в storage",
-    JSON.stringify(f.intents) === '[["transfer","store1","energy"]]',
-    JSON.stringify(f.intents),
+    "режим working снят",
+    f.creep.memory.working === undefined,
+    JSON.stringify(f.creep.memory),
   );
-  check("режим working сохранился", f.creep.memory.working === true, JSON.stringify(f.creep.memory));
-  check("груз не потерян", f.creep.store.energy === 50, String(f.creep.store.energy));
-  check("source резолвлен по факту нужды", resolvedIds.includes("store1"), resolvedIds.join(","));
+  check(
+    "груз не потерян",
+    f.creep.store.energy === 50,
+    String(f.creep.store.energy),
+  );
+  check(
+    "source не резолвился (сброса в storage больше нет)",
+    !resolvedIds.includes("store1"),
+    resolvedIds.join(","),
+  );
 }
 
 console.log("\n2. Target не полон — доставка, source не резолвится вовсе");
 {
-  const f = run({ freeCapacity: 200, energy: 50, working: true, withSource: true });
+  const f = run({
+    freeCapacity: 200,
+    energy: 50,
+    working: true,
+    withSource: true,
+  });
   check("результат CONTINUE", f.result === "CONTINUE", f.result);
   check(
     "интент: transfer в target",
@@ -206,12 +227,21 @@ console.log("\n3. Фаза забора: пустой крип берёт эне
     JSON.stringify(f.intents) === '[["withdraw","store1","energy"]]',
     JSON.stringify(f.intents),
   );
-  check("source резолвлен", resolvedIds.includes("store1"), resolvedIds.join(","));
+  check(
+    "source резолвлен",
+    resolvedIds.includes("store1"),
+    resolvedIds.join(","),
+  );
 }
 
 console.log("\n4. Груз доставлен: режим снят, задача закрыта");
 {
-  const f = run({ freeCapacity: 200, energy: 0, working: true, withSource: true });
+  const f = run({
+    freeCapacity: 200,
+    energy: 0,
+    working: true,
+    withSource: true,
+  });
   check("результат DONE", f.result === "DONE", f.result);
   check("интентов нет", f.intents.length === 0, JSON.stringify(f.intents));
   check(
@@ -223,8 +253,13 @@ console.log("\n4. Груз доставлен: режим снят, задача
 
 console.log("\n5. Source исчез: аккуратный SKIP без исключения");
 {
-  const f = run({ freeCapacity: 0, energy: 50, working: true, withSource: false });
-  check("результат SKIP", f.result === "SKIP", f.result);
+  const f = run({
+    freeCapacity: 0,
+    energy: 50,
+    working: true,
+    withSource: false,
+  });
+  check("результат DONE", f.result === "DONE", f.result);
   check("интентов нет", f.intents.length === 0, JSON.stringify(f.intents));
   check(
     "memory.working снят (задача не тянется вечно)",
@@ -233,10 +268,10 @@ console.log("\n5. Source исчез: аккуратный SKIP без исклю
   );
 }
 
-console.log("\n6. Target недостижим при сбросе: едем к source");
+console.log("\n6. Target недостижим при доставке: едем к target");
 {
   const f = run({
-    freeCapacity: 0,
+    freeCapacity: 200,
     energy: 50,
     working: true,
     withSource: true,
@@ -244,12 +279,19 @@ console.log("\n6. Target недостижим при сбросе: едем к s
   });
   check("результат CONTINUE", f.result === "CONTINUE", f.result);
   check(
-    "интент: transfer + travelTo к storage",
-    JSON.stringify(f.intents) === '[["transfer","store1","energy"],["travelTo","store1"]]',
+    "интент: transfer + travelTo к target",
+    JSON.stringify(f.intents) ===
+      '[["transfer","spawn1","energy"],["travelTo","spawn1"]]',
     JSON.stringify(f.intents),
   );
-  check("груз остался в рюкзаке", f.creep.store.energy === 50, String(f.creep.store.energy));
+  check(
+    "груз остался в рюкзаке",
+    f.creep.store.energy === 50,
+    String(f.creep.store.energy),
+  );
 }
 
-console.log(`\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`);
+console.log(
+  `\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`,
+);
 process.exit(failed === 0 ? 0 : 1);

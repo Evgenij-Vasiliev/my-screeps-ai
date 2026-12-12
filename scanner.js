@@ -318,12 +318,11 @@ function invalidateStructureCache(roomName) {
 }
 
 /**
- * Индекс стройплощадок по комнатам (задание 6 плана).
+ * Индекс стройплощадок по комнатам.
  *
- * Раньше и role.builder, и generateBuildStructures перебирали
- * Object.values(Game.constructionSites) целиком — Object.values на
- * каждую комнату и на каждого строителя, то есть O(B x S) с аллокацией
- * массива на каждый вызов.
+ * Без индекса generateBuildStructures перебирал
+ * Object.values(Game.constructionSites) целиком на каждую комнату,
+ * с аллокацией массива на каждый вызов.
  *
  * Индекс строится один раз за тик и живёт в heap. Ключ — Game.time:
  * объекты площадок валидны только в пределах тика, поэтому переживать

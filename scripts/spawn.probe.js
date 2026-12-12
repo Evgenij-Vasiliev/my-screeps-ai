@@ -185,8 +185,7 @@ const MIN_EXPR =
  * (linkWorker 1, miner 2, worker 2, mineralMiner 1 — constants.js:66-76).
  * Тогда цикл по квотам не доходит до creep.factory и интентов НЕ возникает:
  * замеряется «путь без спавна» — find + countRoles + обход квот с проверками.
- * Роли с квотой 0 (harvester, towerSupplier, repairer, builder, upgrader)
- * отсекаются первой же проверкой `if (!quota) continue`.
+ * Роли с квотой 0 отсекаются первой же проверкой `if (!quota) continue`.
  */
 const C5_EXPR =
   `(()=>{const rm=require("room.manager"),sm=require("spawn.manager"),sts=[];` +
@@ -219,14 +218,21 @@ const C5_EXPR =
         const rooms = d.a || [];
         const want = rooms.filter(r => r.g.length > 0 && r.fr > 0);
         console.log(
-          `  ${String(i + 1).padStart(3)}  t=${d.t} bkt=${d.b} комнат=${rooms.length} ` +
+          `  ${String(i + 1).padStart(3)}  t=${d.t} bkt=${d.b} комнат=${
+            rooms.length
+          } ` +
             `дорогой путь: ${want.length}` +
             (want.length
-              ? " → " + want.map(r => `${r.n}(en=${r.en}/${r.ec},${r.g.join(",")})`).join(" ")
+              ? " → " +
+                want
+                  .map(r => `${r.n}(en=${r.en}/${r.ec},${r.g.join(",")})`)
+                  .join(" ")
               : ""),
         );
       } catch (e) {
-        console.log(`  проба ${i + 1}: ошибка — ${e && e.message ? e.message : e}`);
+        console.log(
+          `  проба ${i + 1}: ошибка — ${e && e.message ? e.message : e}`,
+        );
       }
     }
 
@@ -253,7 +259,8 @@ const C5_EXPR =
       costs["min.состояние_минерала"] = await evalInGame("sp_min", MIN_EXPR);
       console.log(`\nминерал: ${costs["min.состояние_минерала"]}`);
     } catch (e) {
-      costs["min.состояние_минерала"] = "ERR: " + (e && e.message ? e.message : e);
+      costs["min.состояние_минерала"] =
+        "ERR: " + (e && e.message ? e.message : e);
       console.log(`\nминерал: ошибка — ${costs["min.состояние_минерала"]}`);
     }
 
@@ -266,7 +273,9 @@ const C5_EXPR =
       );
       stats = JSON.parse(raw);
     } catch (e) {
-      console.log(`\nMemory.cpuStats: ошибка — ${e && e.message ? e.message : e}`);
+      console.log(
+        `\nMemory.cpuStats: ошибка — ${e && e.message ? e.message : e}`,
+      );
     }
   } finally {
     for (const f of [
@@ -286,14 +295,20 @@ const C5_EXPR =
     await sleep(400);
     fs.writeFileSync(
       OUT,
-      JSON.stringify({ shard: SHARD, samples: rows.length, rows, costs, stats }, null, 1),
+      JSON.stringify(
+        { shard: SHARD, samples: rows.length, rows, costs, stats },
+        null,
+        1,
+      ),
     );
   }
 
   /* ── Итог ─────────────────────────────────────────────────────────── */
   const total = rows.length;
   if (total > 0) {
-    const withGap = rows.filter(r => (r.a || []).some(x => x.g.length > 0)).length;
+    const withGap = rows.filter(r =>
+      (r.a || []).some(x => x.g.length > 0),
+    ).length;
     const withFreeSpawnAndGap = rows.filter(r =>
       (r.a || []).some(x => x.g.length > 0 && x.fr > 0),
     ).length;
@@ -355,7 +370,8 @@ const C5_EXPR =
   }
 
   console.log("\n=== Стоимость частей spawnManager (µCPU за вызов) ===");
-  for (const k of Object.keys(costs)) console.log(`  ${k.padEnd(30)} ${costs[k]}`);
+  for (const k of Object.keys(costs))
+    console.log(`  ${k.padEnd(30)} ${costs[k]}`);
 
   if (stats) {
     console.log("\n=== Memory.cpuStats бота ===");

@@ -3,13 +3,12 @@
  * ===================================================
  * SITES.INDEX.TEST.JS — офлайн-проверка индекса стройплощадок
  * ===================================================
- * Задание 6 плана docs/CPU-OPTIMIZATION-PLAN.md. Проверяем:
+ * Проверяем:
  *   1) индекс строится один раз за тик и переиспользуется;
  *   2) на новом тике индекс пересобирается (объекты валидны только в тике);
  *   3) площадки разложены по своим комнатам;
  *   4) generateBuildStructures не дублирует задачи и не плодит их повторно;
- *   5) задача не создаётся на уже стоящую в очереди площадку;
- *   6) role.builder выбирает ближайшую площадку и не перебирает Империю.
+ *   5) задача не создаётся на уже стоящую в очереди площадку.
  *
  * Запуск: node tests/sites.index.test.js
  */
@@ -106,7 +105,11 @@ global.Game.time += 1;
 global.Game.constructionSites.d = site("d", "W1N1");
 const third = scanner.getSitesByRoom();
 check("индекс новый", third !== first);
-check("новая площадка видна", third.W1N1.length === 3, String(third.W1N1.length));
+check(
+  "новая площадка видна",
+  third.W1N1.length === 3,
+  String(third.W1N1.length),
+);
 
 console.log("\n3. generateBuildStructures ставит задачи по индексу");
 const taskGenerators = require("../task.generators");
@@ -131,7 +134,10 @@ check(
 );
 check(
   "targetId соответствуют площадкам",
-  q.map(t => t.targetId).sort().join(",") === "a,b,d",
+  q
+    .map(t => t.targetId)
+    .sort()
+    .join(",") === "a,b,d",
   q.map(t => t.targetId).join(","),
 );
 
@@ -154,41 +160,7 @@ check(
   "новая площадка e в очереди",
   q.some(t => t.targetId === "e"),
 );
-
-console.log("\n6. role.builder: ближайшая площадка, без перебора Империи");
-const roleBuilder = require("../role.builder");
-const energySource = require("../energySource");
-// Строитель с полным запасом энергии — идёт в ветку строительства.
-const creep = {
-  name: "b1",
-  memory: { role: "builder", working: true, homeRoom: "W1N1" },
-  store: { energy: 50, getFreeCapacity: () => 0 },
-  room: { name: "W1N1" },
-  pos: {
-    findClosestByRange(list) {
-      return list[0]; // «ближайшая» — первая; проверяем, что список из roomState
-    },
-    getRangeTo: () => {
-      throw new Error("перебор вручную не должен вызываться");
-    },
-  },
-  build: () => global.ERR_NOT_IN_RANGE,
-  moveTo: () => global.OK,
-};
-
-let built = null;
-creep.build = target => {
-  built = target;
-  return global.ERR_NOT_IN_RANGE;
-};
-
-const before = JSON.stringify(Object.keys(global.Game.constructionSites));
-roleBuilder.run(creep, { roomName: "W1N1", constructionSites: idx4.W1N1 });
-check("цель выбрана из roomState", built !== null && idx4.W1N1.includes(built));
-check(
-  "перебора Game.constructionSites не было (состав не изменился)",
-  JSON.stringify(Object.keys(global.Game.constructionSites)) === before,
+console.log(
+  `\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`,
 );
-
-console.log(`\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`);
 process.exit(failed === 0 ? 0 : 1);

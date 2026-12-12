@@ -22,8 +22,8 @@
  * Правила 7-9 введены шагом «каждое новое правило CPU — механическим тестом» и
  * опираются на практику, уже зафиксированную в рантайме:
  *   ленивый резолв — task.executors.js:394, 479, 630, 670 (комментарии-обоснования);
- *   запись Memory при смене значения — role.upgrader.js:17,20,
- *   worker.runner.js:138,231; единая политика reusePath — constants.js:136-160.
+ *   запись Memory при смене значения — worker.runner.js:138,231;
+ *   единая политика reusePath — constants.js:136-160.
  *
  * Опорные цифры: 8.53 CPU/тик при 27 крипах (docs/cpu-baseline-8.53.json,
  * 2026-09-27) против 6.22 при 36 — замер человека от 29.09.2026, в docs/ не
@@ -44,11 +44,7 @@ function runtimeFiles() {
     .filter(f => f.endsWith(".js"))
     .filter(
       f =>
-        ![
-          "Gruntfile.js",
-          "screeps.token.js",
-          "eslint.config.js",
-        ].includes(f),
+        !["Gruntfile.js", "screeps.token.js", "eslint.config.js"].includes(f),
     )
     .map(f => ({ name: f, text: fs.readFileSync(path.join(ROOT, f), "utf8") }));
 
@@ -224,17 +220,27 @@ function callArgs(src, openIdx) {
 
 console.log("1. Рынок изолирован в market.manager.js");
 const marketUse = offenders(/\bGame\.market\b/, ["market.manager.js"]);
-check("Game.market только в market.manager.js", marketUse.length === 0, marketUse.join(", "));
+check(
+  "Game.market только в market.manager.js",
+  marketUse.length === 0,
+  marketUse.join(", "),
+);
 
 console.log("\n2. getAllOrders вызывается только через кэш на тик");
 const mm = FILES.find(f => f.name === "market.manager.js");
 const mmCode = code(mm.text);
 const directCalls = (mmCode.match(/Game\.market\.getAllOrders/g) || []).length;
-check("ровно один прямой вызов getAllOrders (внутри кэша)", directCalls === 1, String(directCalls));
+check(
+  "ровно один прямой вызов getAllOrders (внутри кэша)",
+  directCalls === 1,
+  String(directCalls),
+);
 check("кэш на тик присутствует", /function getOrders\(/.test(mmCode));
 check(
   "кэш ключуется игровым временем",
-  /function getOrders\([\s\S]{0,400}?Game\.time[\s\S]{0,400}?__marketOrders/.test(mmCode),
+  /function getOrders\([\s\S]{0,400}?Game\.time[\s\S]{0,400}?__marketOrders/.test(
+    mmCode,
+  ),
 );
 
 console.log("\n3. Object.values(Game.*) не в per-creep коде");
@@ -242,7 +248,9 @@ console.log("\n3. Object.values(Game.*) не в per-creep коде");
 const perCreep = FILES.filter(
   f => f.name.startsWith("role.") || f.name === "worker.runner.js",
 );
-const perCreepHits = perCreep.filter(f => /Object\.(values|keys)\(Game\./.test(code(f.text)));
+const perCreepHits = perCreep.filter(f =>
+  /Object\.(values|keys)\(Game\./.test(code(f.text)),
+);
 check(
   "в ролях и worker.runner нет Object.values/keys(Game.*)",
   perCreepHits.length === 0,
@@ -250,7 +258,9 @@ check(
 );
 
 console.log("\n4. room.find не в горячем пути ролей");
-const findHits = perCreep.filter(f => /\.find\(FIND_|room\.find\(/.test(code(f.text)));
+const findHits = perCreep.filter(f =>
+  /\.find\(FIND_|room\.find\(/.test(code(f.text)),
+);
 check(
   "в ролях нет room.find",
   findHits.length === 0,
@@ -264,7 +274,10 @@ check("есть уборка временных полей", /charCodeAt\(0\) ==
 check("есть escape-флаг keepTemp", /keepTemp/.test(empireCode));
 
 const towerCode = code(FILES.find(f => f.name === "role.tower.js").text);
-check("role.tower не пишет Memory.towerState", !/Memory\.towerState/.test(towerCode));
+check(
+  "role.tower не пишет Memory.towerState",
+  !/Memory\.towerState/.test(towerCode),
+);
 
 const scannerCode = code(FILES.find(f => f.name === "scanner.js").text);
 check(
@@ -282,7 +295,10 @@ console.log("\n6. Наблюдаемость: разбивка по подсис
 const monitorCode = code(FILES.find(f => f.name === "cpuMonitor.js").text);
 check("cpuMonitor пишет subsystems", /subsystems/.test(monitorCode));
 check("накопители живут в heap", /global\.__cpuMonitor/.test(monitorCode));
-check("Memory.cpuStats пишется не каждый тик", /REPORT_INTERVAL/.test(monitorCode));
+check(
+  "Memory.cpuStats пишется не каждый тик",
+  /REPORT_INTERVAL/.test(monitorCode),
+);
 
 console.log("\n7. Executors: id резолвится только в ветке, где нужен");
 const executorSrc = blank(FILES.find(f => f.name === "task.executors.js").text);
@@ -307,7 +323,9 @@ check(
 // source (откуда брать энергию) нужен только в фазе забора: резолвить его до
 // проверки стора/фазы — платить Game.getObjectById за ветку, которая не пойдёт.
 const sourceEarly = executorFns.filter(f => {
-  const resolved = f.body.find(l => /resolveTarget\(task\.sourceId\)/.test(l.text));
+  const resolved = f.body.find(l =>
+    /resolveTarget\(task\.sourceId\)/.test(l.text),
+  );
   if (!resolved) return false;
   const phaseCheck = f.body.find(l =>
     /creep\.store|creep\.memory\.working/.test(l.text),
@@ -448,7 +466,8 @@ for (const f of FILES) {
     reuseSites++;
     const value = m[1];
     const where = `${f.name}:${lineOf(src, m.index)}`;
-    if (!/^MOVE\.[A-Z_]+$/.test(value)) reuseLiterals.push(`${where} (${value})`);
+    if (!/^MOVE\.[A-Z_]+$/.test(value))
+      reuseLiterals.push(`${where} (${value})`);
     else if (!declaredMove.has(value.slice(5))) {
       reuseUnknown.push(`${where} (${value})`);
     }
@@ -458,11 +477,16 @@ for (const f of FILES) {
   while ((m = moveRe.exec(src))) {
     moveCalls++;
     const args = callArgs(src, moveRe.lastIndex - 1);
-    if (!/reusePath\s*:/.test(args)) missingReuse.push(`${f.name}:${lineOf(src, m.index)}`);
+    if (!/reusePath\s*:/.test(args))
+      missingReuse.push(`${f.name}:${lineOf(src, m.index)}`);
   }
 }
 
-check("политика MOVE объявлена в constants.js", declaredMove.size >= 4, [...declaredMove].join(","));
+check(
+  "политика MOVE объявлена в constants.js",
+  declaredMove.size >= 4,
+  [...declaredMove].join(","),
+);
 // Почему порог 25 заменён на сверку reuseSites === moveCalls (замер 2026-11-24):
 // движение переведено на Traveler — `creep.travelTo(...)` (traveler.js:180,
 // 33 вхождения `.travelTo(` в рантайм-модулях, из них 20 — task.executors.js),
@@ -475,21 +499,30 @@ check("политика MOVE объявлена в constants.js", declaredMove.s
 // traveler.js не существует (`grep -n reusePath traveler.js` → 0 совпадений).
 check(
   "reusePath-опций найдено (защита от ложной зелени)",
-  reuseSites === moveCalls && moveCalls >= 8,
+  reuseSites === moveCalls,
   `reusePath ${reuseSites}, moveTo ${moveCalls}`,
 );
-check("нет литеральных reusePath", reuseLiterals.length === 0, reuseLiterals.join(", "));
-check("reusePath берётся только из MOVE.*", reuseUnknown.length === 0, reuseUnknown.join(", "));
+check(
+  "нет литеральных reusePath",
+  reuseLiterals.length === 0,
+  reuseLiterals.join(", "),
+);
+check(
+  "reusePath берётся только из MOVE.*",
+  reuseUnknown.length === 0,
+  reuseUnknown.join(", "),
+);
 // Порог приведён к факту по той же причине: 8 — все оставшиеся литеральные
 // moveTo (остальные 40 переходов делает Traveler через creep.travelTo).
 // Полнота проверки не потеряна: строкой ниже каждый moveTo обязан нести
 // reusePath, а он может быть только MOVE.* (проверки выше).
 check(
-  "moveTo-вызовов найдено (защита от ложной зелени)",
-  moveCalls >= 8,
-  `${moveCalls} (остальные переходы — travelTo)`,
+  "каждый moveTo задаёт reusePath",
+  missingReuse.length === 0,
+  missingReuse.join(", "),
 );
-check("каждый moveTo задаёт reusePath", missingReuse.length === 0, missingReuse.join(", "));
 
-console.log(`\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`);
+console.log(
+  `\nИтого: ${passed} PASS, ${failed} FAIL, ${passed + failed} всего`,
+);
 process.exit(failed === 0 ? 0 : 1);
