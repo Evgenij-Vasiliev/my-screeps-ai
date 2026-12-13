@@ -118,7 +118,7 @@ module.exports = {
     E36S38: [
       {
         role: "worker",
-        count: 0,
+        count: 1,
         tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
@@ -141,14 +141,14 @@ module.exports = {
     E35S37: [
       {
         role: "worker",
-        count: 0,
+        count: 1,
         tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
       },
       {
         role: "worker",
-        count: 0,
+        count: 3,
         tasks: ["fillSpawnsExtensions"],
         body: { work: 0, carry: 1, move: 1 },
         ignoreReserves: true,
@@ -164,7 +164,7 @@ module.exports = {
     E35S39: [
       {
         role: "worker",
-        count: 0,
+        count: 1,
         tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
@@ -180,14 +180,14 @@ module.exports = {
     E37S37: [
       {
         role: "worker",
-        count: 0,
+        count: 1,
         tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
       },
       {
         role: "worker",
-        count: 0,
+        count: 1,
         tasks: ["fillTerminalEnergy"],
         body: { work: 0, carry: 15, move: 5 },
         ignoreReserves: true,
@@ -196,7 +196,7 @@ module.exports = {
     E37S38: [
       {
         role: "worker",
-        count: 0,
+        count: 1,
         tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
@@ -237,15 +237,15 @@ module.exports = {
   // Рычаг управления. Лимит направления за период = доход периода × доля / 10000.
   // Сумма долей обязана оставаться 10 000.
   budgetShares: {
-    storage: 1900, // гарантированный рост Storage
+    storage: 1450, // гарантированный рост Storage
     spawn: 3950, // содержание флота
-    controller: 100,
+    controller: 300,
     towers: 1200,
     repair: 200,
     build: 100,
-    factory: 1300, // источник кредитов
+    factory: 1100, // источник кредитов
     labs: 150,
-    terminal: 450,
+    terminal: 900,
     powerSpawn: 400,
     buffer: 250, // копится под экспансию в SK-комнату, не трогать
   },

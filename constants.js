@@ -19,7 +19,7 @@ const TASK_TYPES = {
 const TERMINAL_SUPPLY = {
   ENERGY_MIN: 100000,
   ENERGY_TARGET: 150000,
-  MINERAL_MAX: 10000,
+  MINERAL_MAX: 0, // резерв продажи минералов: терминал доливается со склада до RESOURCE_KEEP
   BATTERY_MAX: 10000,
   COMPOUND_MAX: 10000,
   // Сколько ресурса (кроме энергии) держим в терминале. Всё, что выше
