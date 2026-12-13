@@ -388,16 +388,13 @@ function budgetAvailable(task) {
 }
 
 /**
- * Атомарно резервирует стоимость задачи в бюджете её направления.
+ * Разрешает выдачу задачи, если в бюджете её направления хватает остатка.
  *
- * Проверка и списание идут в одном вызове без переключений тика, поэтому две
- * задачи не могут получить один и тот же остаток: вторая увидит уже
- * уменьшенный remaining и получит false.
- *
- * Резерв хранится НА ЗАДАЧЕ (`budgetPeriod` + `budgetCharged`): по нему
- * releaseTaskBudget знает, сколько вернуть при отмене, и не возвращает
- * дважды. Поля живут в объекте задачи в Memory.rooms[].tasks, то есть
- * переживают тик вместе с очередью.
+ * Остаток здесь НЕ уменьшается: бюджет списывается по факту снятия энергии
+ * из Storage (withdrawForTask → chargeTaskWithdrawal). Задача только
+ * проверяется и помечается (`budgetPeriod` + `budgetCharged`), чтобы
+ * повторная обработка в том же периоде не проверяла её заново. Поля живут
+ * в объекте задачи в Memory.rooms[].tasks и переживают тик вместе с очередью.
  */
 function tryChargeTaskBudget(task) {
   if (!task) return true;
@@ -450,11 +447,11 @@ function releaseTaskBudget(task) {
 }
 
 /**
- * Списывает из бюджета направления фактический излишек снятия сверх резерва
- * задачи. Резерв уже списан в tryChargeTaskBudget, поэтому сюда приходит
- * только то, что крип взял сверх контракта. Резерв чужого периода не трогаем.
+ * Списывает из бюджета направления энергию, фактически снятую из Storage
+ * под задачу (вызывается из withdrawForTask). Резерв при выдаче задачи не
+ * списывается: tryChargeTaskBudget только проверяет остаток.
  */
-function chargeExcessWithdrawal(task, excess) {
+function chargeTaskWithdrawal(task, excess) {
   if (!task || !task.direction || !(excess > 0)) return 0;
 
   const state = budgetState();
@@ -594,7 +591,7 @@ module.exports = {
   budgetAvailable,
   tryChargeTaskBudget,
   releaseTaskBudget,
-  chargeExcessWithdrawal,
+  chargeTaskWithdrawal,
   chargeDirectWithdrawal,
   directionRemaining,
   budgetStatus,

@@ -101,7 +101,7 @@ function withdrawForTask(creep, task) {
     const takenAfter = Math.min(contract, takenBefore + delta);
     task.energyTaken = takenAfter;
     // Бюджет тратится по факту: списываем всё снятое из Storage.
-    energyPolicy.chargeExcessWithdrawal(task, delta);
+    energyPolicy.chargeTaskWithdrawal(task, delta);
   }
   return true;
 }

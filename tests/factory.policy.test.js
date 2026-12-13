@@ -168,7 +168,7 @@ console.log("\n4. Бюджет: полная стоимость и недост�
     "при выдаче остаток не списывается",
     energyPolicy.budgetStatus().remaining.factory === 600,
   );
-  energyPolicy.chargeExcessWithdrawal(t, 600);
+  energyPolicy.chargeTaskWithdrawal(t, 600);
   check(
     "остаток 0 после снятия 600",
     energyPolicy.budgetStatus().remaining.factory === 0,
