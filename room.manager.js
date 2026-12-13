@@ -572,12 +572,7 @@ module.exports = {
       ) {
         gen("buildStructures", taskGenerators.generateBuildStructures);
       }
-      if (
-        systems.upgradeController &&
-        !shedLite &&
-        !energyLow &&
-        energyPolicy.allows(roomState.room, "upgradeController")
-      ) {
+      if (systems.upgradeController) {
         gen("upgradeController", taskGenerators.generateUpgradeController);
       }
     });

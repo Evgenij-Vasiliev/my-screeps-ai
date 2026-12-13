@@ -8,7 +8,6 @@ const {
   TERMINAL_SUPPLY,
   TOWER,
   TASK_CONFIG,
-  CONTROLLER,
 } = require("./constants");
 
 const TASK_TYPE = "fillSpawnsExtensions";
@@ -654,10 +653,6 @@ function generateUpgradeController(roomState) {
   const { controller, storage, roomName } = roomState;
 
   if (!controller || !storage) {
-    return;
-  }
-
-  if (controller.ticksToDowngrade >= CONTROLLER.DOWNGRADE_MIN) {
     return;
   }
 
