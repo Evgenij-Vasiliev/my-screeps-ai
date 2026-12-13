@@ -1,28 +1,3 @@
-/**
- * To start using Traveler, require it in main.js:
- *
- * There are 6 options available to pass to the module. Options are passed in the form
- * of an object with one or more of the following:
- *
- * exportTraveler: boolean Whether the require() should return the Traveler class. Defaults to true.
- * installTraveler: boolean Whether the Traveler class should be stored in `global.Traveler`. Defaults to false.
- * installPrototype: boolean Whether Creep.prototype.travelTo() should be created. Defaults to true.
- *                    Нативный Creep.prototype.moveTo() НЕ подменяется: тактический
- *                    шаг боя (defense.attacker) сознательно использует его (см. аудит, п. 5 «Что НЕ менять»).
- * hostileLocation: string Where in Memory a list of hostile rooms can be found. If it can be found in
- * Memory.empire, use 'empire'. Defaults to 'empire'.
- * maxOps: integer The maximum number of operations PathFinder should use. Defaults to 20000
- * defaultStuckValue: integer The maximum number of ticks the creep is in the same RoomPosition before it
- * determines it is stuck and repaths.
- * reportThreshold: integer The mimimum CPU used on pathing to console.log() warnings on CPU usage. Defaults to 50
- * incompleteReportCooldown: integer Не чаще, чем раз в столько тиков, писать в консоль про одну и ту же
- * неудачную цель (иначе в пробке лог печатается на каждый пересчёт пути). Defaults to 50
- * noPathRetryTicks: integer Пауза в тиках перед повторным поиском пути, если предыдущий поиск не дал
- * ни одной клетки пути (иначе дорогой PathFinder.search вызывается каждый тик впустую). Defaults to 5
- *
- * Examples: var Traveler = require('Traveler')();
- * require('util.traveler')({exportTraveler: false, installTraveler: false, installPrototype: true, defaultStuckValue: 2});
- */
 "use strict";
 const log = require("./log");
 module.exports = function (globalOpts = {}) {
@@ -96,15 +71,13 @@ module.exports = function (globalOpts = {}) {
         },
       });
       if (!_.isArray(ret)) {
-        // Не нашли маршрут — это горячий путь: попытка повторяется каждый тик
-        // крипа, поэтому строка троттлится, а не печатается каждый раз.
         log.warnThrottled(
           "traveler:noRoute:" + destination,
           () => `couldn't findRoute to ${destination}`,
         );
         return;
       }
-      for (let value of /** @type {any[]} */ (ret)) {
+      for (let value of  (ret)) {
         allowedRooms[value.room] = true;
       }
       return allowedRooms;
@@ -253,15 +226,11 @@ module.exports = function (globalOpts = {}) {
         travelData.dest.roomName !== destPos.roomName
       ) {
         delete travelData.path;
-        // Новая цель — старые «нет пути» и «уже жаловались» больше не относятся к делу.
         delete travelData.noPathTick;
         delete travelData.incompleteDest;
       }
       if (!travelData.path) {
         if (creep.spawning) return ERR_BUSY;
-        // Предыдущий поиск не дал ни одной клетки пути — не жжём CPU на повтор
-        // каждый тик. Пауза короткая: цель может освободиться (крип ушёл,
-        // структура достроена), но за 5 тиков ситуация успевает измениться.
         if (
           travelData.noPathTick &&
           Game.time - travelData.noPathTick < gOpts.noPathRetryTicks
@@ -272,13 +241,6 @@ module.exports = function (globalOpts = {}) {
         travelData.prev = undefined;
         let cpu = Game.cpu.getUsed();
         let ret = this.findTravelPath(creep, destPos, options);
-        // cpu/count — это ОКНО между отчётами, а не накопление за всю жизнь.
-        // Раньше travelData.cpu суммировался за всю жизнь крипа и не сбрасывался:
-        // у долгоживущего крипа после порога 50 сообщение печаталось на КАЖДОМ
-        // пересчёте пути (лог-спам, а сам console.log в Screeps тоже ест CPU),
-        // при этом число в логе — не стоимость текущего тика, а суммарная.
-        // Теперь окно обнуляется после отчёта, cpuTotal хранит значение за жизнь
-        // только для диагностики.
         const pathCost = Game.cpu.getUsed() - cpu;
         travelData.cpu += pathCost;
         travelData.count++;
@@ -304,7 +266,6 @@ module.exports = function (globalOpts = {}) {
         }
         travelData.path = Traveler.serializePath(creep.pos, ret.path);
         travelData.stuck = 0;
-        // Пути нет совсем — запомним тик, чтобы не пересчитывать его каждый тик.
         if (travelData.path.length === 0) {
           travelData.noPathTick = Game.time;
         } else {
@@ -317,11 +278,6 @@ module.exports = function (globalOpts = {}) {
       if (travelData.prev && travelData.stuck === 0) {
         travelData.path = travelData.path.substr(1);
       }
-      // Одноклеточный путь: если путь состоял ровно из одного шага, то после
-      // вычитания уже сделанного шага строка пуста. Раньше это давало
-      // parseInt("") === NaN и creep.move(NaN) — невалидный интент и
-      // «залипание» крипа. Сбрасываем исчерпанный путь: следующий тик либо
-      // пересчитает его, либо travelTo вернётся по раннему условию «уже у цели».
       if (travelData.path.length === 0) {
         delete travelData.path;
         return ERR_NO_PATH;
@@ -336,32 +292,6 @@ module.exports = function (globalOpts = {}) {
       }
     }
 
-    /**
-     * Разбирает неудачный поиск пути (`result.incomplete`) и пытается исправить его.
-     *
-     * Почему поиск вообще может не дойти до цели:
-     * 1. `ignoreCreeps === false` — так ищется маршрут ПОСЛЕ застревания (крип стоит
-     *    `defaultStuckValue` тиков). Все крипы, включая самого ходока, помечены как
-     *    стена. В плотном узле базы (storage/terminal/лабы) подходных клеток к цели
-     *    всего 2–5, и если их заняли другие крипы, PathFinder не находит НИ ОДНОЙ
-     *    клетки в радиусе `range` → `incomplete`. Это не «нет маршрута», а пробка:
-     *    по структурной матрице цель комнаты достижима (замер 18.09.2026: у всех
-     *    структур E35S39 есть достижимая подходная клетка). Поэтому повторяем поиск
-     *    без крипов и берём более длинный, но валидный маршрут вместо пустого.
-     * 2. Обычный случай (структурная матрица) — `useFindRoute` мог переусердствовать
-     *    с ограничением комнат: пробуем ещё раз без него (как было в оригинале).
-     *
-     * Лог печатается один раз на (крип, цель) и не чаще `incompleteReportCooldown`
-     * тиков: иначе в пробке сообщение выводится на каждый пересчёт пути и забивает
-     * консоль (и само по себе ест CPU).
-     *
-     * @param {Creep} creep
-     * @param {Object} travelData элемент `creep.memory._travel`
-     * @param {RoomPosition} destPos
-     * @param {Object} ret результат `PathFinder.search`
-     * @param {Object} options опции текущего вызова `travelTo`
-     * @returns {Object} возможно исправленный результат поиска
-     */
     handleIncomplete(creep, travelData, destPos, ret, options) {
       if (options.ignoreCreeps === false) {
         let relaxed = this.findTravelPath(
@@ -457,21 +387,6 @@ module.exports = function (globalOpts = {}) {
         .forEach(creep => matrix.set(creep.pos.x, creep.pos.y, 0xff));
       return matrix;
     }
-    /**
-     * Направление шага, пересекающего границу комнат.
-     *
-     * `RoomPosition.getDirectionTo()` считает направление по «сырым» x/y и на
-     * границе даёт мусор: переход на восток `(49,y,roomA) -> (0,y,roomB)`
-     * выглядит как шаг ВЛЕВО на 49 клеток. Раньше `serializePath` такие шаги
-     * просто выбрасывала, из-за чего весь последующий путь оказывался сдвинут
-     * на одну клетку и крип упирался в границу, не переходя в соседнюю комнату.
-     * Направление перехода восстанавливаем по кромке: `49 -> 0` — шаг на
-     * восток/юг, `0 -> 49` — на запад/север (та же логика, что у `creep.move`).
-     *
-     * @param {RoomPosition} from
-     * @param {RoomPosition} to
-     * @returns {number} DirectionConstant (1..8) либо 0, если шаг не распознан
-     */
     static directionAcrossRooms(from, to) {
       let dx = 0;
       let dy = 0;
@@ -481,11 +396,6 @@ module.exports = function (globalOpts = {}) {
       else if (from.y === 0 && to.y === 49) dy = -1;
       return Traveler.directionFromDelta(dx, dy);
     }
-    /**
-     * @param {number} dx
-     * @param {number} dy
-     * @returns {number} DirectionConstant (1..8) либо 0
-     */
     static directionFromDelta(dx, dy) {
       const offsetX = [0, 0, 1, 1, 1, 0, -1, -1, -1];
       const offsetY = [0, -1, -1, 0, 1, 1, 1, 0, -1];
@@ -503,9 +413,6 @@ module.exports = function (globalOpts = {}) {
         if (position.roomName === lastPosition.roomName) {
           serializedPath += lastPosition.getDirectionTo(position);
         } else {
-          // Шаг через границу комнат — не теряем его (см. directionAcrossRooms).
-          // Если кромка не распознана (на практике не бывает), шаг пропускаем,
-          // но НЕ пишем 0 — это невалидное направление для creep.move.
           const direction = Traveler.directionAcrossRooms(
             lastPosition,
             position,
@@ -544,12 +451,6 @@ module.exports = function (globalOpts = {}) {
     Creep.prototype.travelTo = function (destination, options) {
       if (global.traveler && global.travelerTick !== Game.time) {
         global.traveler = new Traveler();
-        // ВАЖНО: без этой строки travelerTick оставался равным тику загрузки
-        // модуля (Global Reset), и условие выше было истинно ВСЕГДА. Тогда
-        // каждый вызов travelTo создавал новый экземпляр Traveler с пустыми
-        // кэшами матриц — то есть CostMatrix комнаты (room.find(FIND_STRUCTURES)
-        // + обход дорог/стен, traveler.js:312-334) перестраивалась на КАЖДЫЙ
-        // пересчёт пути вместо одного раза за тик.
         global.travelerTick = Game.time;
       }
       return global.traveler.travelTo(this, destination, options);

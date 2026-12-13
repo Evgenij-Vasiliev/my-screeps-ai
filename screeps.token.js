@@ -1,19 +1,5 @@
 "use strict";
 
-/**
- * Единая точка получения Screeps-токена для Gruntfile, скриптов и live-тестов.
- *
- * Приоритет источников:
- *   1. process.env.SCREEPS_TOKEN (или legacy-переменная SCREEPS_AUTH_TOKEN)
- *   2. .screeps.json в корне проекта (файл в .gitignore, в репозиторий не попадает)
- *
- * В самом коде токен не хранится. Файл лежит вне каталога деплоя,
- * чтобы grunt-screeps не выгружал его на сервер.
- *
- * Отдельно отслеживается источник: библиотека screeps-api при `token: null`
- * сама подхватывает ~/.screeps.json, и это может оказаться скомпрометированный
- * токен. resolveTokenSource() позволяет такие случаи обнаружить.
- */
 
 const fs = require("fs");
 const os = require("os");
@@ -46,11 +32,6 @@ function readTokenFile(file) {
   return null;
 }
 
-/**
- * Возвращает { token, source } или { token: null, source: null }.
- * source: "env" | "project-file" | "home-file" | null
- * @returns {{token: string|null, source: string|null}}
- */
 function resolveTokenSource() {
   for (const key of ENV_KEYS) {
     const value = process.env[key];
@@ -76,18 +57,10 @@ function resolveTokenSource() {
   return { token: null, source: null };
 }
 
-/**
- * Возвращает токен или null, если он нигде не задан.
- * @returns {string|null}
- */
 function resolveToken() {
   return resolveTokenSource().token;
 }
 
-/**
- * Возвращает токен, бросая понятную ошибку, если его нет.
- * @returns {string}
- */
 function requireToken() {
   const { token } = resolveTokenSource();
   if (!token) {

@@ -10,8 +10,6 @@ const roleMineralMiner = {
       creep.memory.working = false;
     }
 
-    // getUsedCapacity() вместо _.sum(creep.store): без обхода склада
-    // и без вызова lodash на каждом тике.
     if (creep.memory.working && creep.store.getUsedCapacity() === 0) {
       creep.memory.working = false;
     }
@@ -23,9 +21,6 @@ const roleMineralMiner = {
       const storage = creep.room.storage;
       if (!storage) return;
 
-      // Тип ресурса берётся из состояния комнаты: крип возит только
-      // минерал своей комнаты, а Object.keys(creep.store) аллоцировал
-      // массив на каждом тике.
       const resourceType =
         roomState.mineral && roomState.mineral.mineralType;
       if (!resourceType) return;
@@ -43,7 +38,6 @@ const roleMineralMiner = {
 
     if (!roomState.mineral || !roomState.mineral.extractorId) return;
 
-    // Объект минерала уже в состоянии — повторный резолв не нужен.
     const mineral = roomState.mineral.object;
     if (!mineral) return;
 
@@ -51,7 +45,6 @@ const roleMineralMiner = {
     if (harvestResult === ERR_NOT_IN_RANGE) {
       creep.travelTo(mineral);
     } else if (harvestResult !== OK) {
-      // console.log(...)
     }
   },
 };

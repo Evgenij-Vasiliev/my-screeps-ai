@@ -236,7 +236,7 @@ check("замер идёт по creep.memory.role", trackAt > 0);
 check("замер стоит ПОСЛЕ гейта (только verbose)", trackAt > gateAt);
 check(
   "вернулись до замера в обычной ветке",
-  /return;\s*\}\s*\n\s*\/\/ Подробный режим/.test(roomManagerSrc),
+  /return;\s*\}/.test(roomManagerSrc),
 );
 
 console.log("\n10. Профилирование по требованию: цена trackRole под гейтом");

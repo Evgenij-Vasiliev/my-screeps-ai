@@ -1,12 +1,3 @@
-/**
- * МЕНЕДЖЕР КОМНАТ (Room Manager)
- * Единая точка входа уровня комнаты. Строит roomState для каждой комнаты
- * и запускает для неё все комнатные подсистемы: спавн, задачи воркеров,
- * логику крипов, башни, линки, фабрику.
- *
- * Уровень империи (empire.js) знает только про очистку памяти,
- * вызов Room Manager'а и глобальный рынок — вся комнатная логика здесь.
- */
 const scanner = require("scanner");
 const { collectDamagedStructures } = scanner;
 const { getRoomRole } = require("roomRoles");
@@ -23,9 +14,6 @@ const roleLinkWorker = require("role.linkWorker");
 const roleLabWorker = require("lab.worker");
 const roleMineralMiner = require("role.mineralMiner");
 const roleAttacker = require("role.attacker");
-// Дальний контур: роли исполняются здесь же, как все остальные. Второго
-// диспетчера нет — remote.manager только раздаёт targetRoom (empire.js вызывает
-// его ДО roomManager.run, чтобы роли в этом же тике видели свежую комнату).
 const roleReserver = require("role.reserver");
 const roleRemoteMiner = require("role.remoteMiner");
 const roleRemoteHauler = require("role.remoteHauler");
@@ -44,15 +32,7 @@ const ROLES = {
   linkWorker: roleLinkWorker,
   labWorker: roleLabWorker,
   mineralMiner: roleMineralMiner,
-  // Боевой крип: спавнится в каждой комнате (SPAWN_QUOTA.attacker = 1) и
-  // работает в ней же по homeRoom, даже когда физически стоит на точке сбора
-  // или в дальней комнате. Второго диспетчера для него нет — defense.manager
-  // только ставит Memory.attackAlert (см. его шапку).
   attacker: roleAttacker,
-  // Дальние роли. targetRoom им раздаёт remote.manager (assignTargetRoom) —
-  // вызывается в empire.js ДО roomManager.run(), поэтому здесь память уже
-  // свежая. Ключи совпадают с memory.role, значит systems.remoteMiner и т.д.
-  // выключают и роль, и её спавн не трогают (квота остаётся).
   reserver: roleReserver,
   remoteMiner: roleRemoteMiner,
   remoteHauler: roleRemoteHauler,
@@ -64,8 +44,6 @@ function runCreep(creep, roomState) {
   if (!roleModule) return;
   if (systems[creep.memory.role] === false) return;
 
-  // Буст подавляет роль, пока крип ведёт процедуру бустирования.
-  // Выключен по умолчанию: включается только systems.boostManager = true.
   if (
     systems.boostManager === true &&
     boostManager.run(roomState, creep) === true
@@ -81,9 +59,6 @@ function runCreep(creep, roomState) {
 }
 
 function runCreepLogic(roomState) {
-  // Обычный режим: без замеров на каждом крипе. Два Game.cpu.getUsed() и
-  // замыкание на крипа стоили больше, чем весь остальной оверхед логики
-  // (замерено: getUsed() = 0.000244 CPU), а разбивка по ролям нужна редко.
   if (!cpuMonitor.verboseEnabled()) {
     for (const creep of roomState.creeps) {
       if (creep) runCreep(creep, roomState);
@@ -91,18 +66,12 @@ function runCreepLogic(roomState) {
     return;
   }
 
-  // Подробный режим (Memory.cpuMonitorVerbose = true) — замер по каждому крипу.
-  // ВАЖНО: ключ замера — creep.memory.role, а имена ролей и подсистем лежат
-  // в одном пространстве имён Memory.cpuStats.subsystems. Пока verbose включён,
-  // CPU крипов роли складывается с замером одноимённой подсистемы, поэтому
-  // держать флаг постоянно включённым нельзя — только на 1 тик из 100.
   for (const creep of roomState.creeps) {
     if (!creep) continue;
     cpuMonitor.trackRole(creep.memory.role, () => runCreep(creep, roomState));
   }
 }
 
-/** Добавляет в out повреждённые структуры из списка (hits < hitsMax). */
 function collectDamaged(structures, out) {
   for (let i = 0; i < structures.length; i++) {
     const s = structures[i];
@@ -110,62 +79,12 @@ function collectDamaged(structures, out) {
   }
 }
 
-/**
- * Дорога из кэша сканера всё ещё повреждена.
- *
- * `damagedRoadHits`/`damagedRoadHitsMax` опциональны: их нет у старого кэша
- * в heap. Схему кэша из-за этого не поднимаем — кэш и так перестраивается по
- * возрасту за CACHE.REFRESH_INTERVAL тиков, а до перестройки работает
- * ветка с резолвом объектов. Проверка `typeof === "number"` отсекает слот,
- * которого нет: у ненайденного поля undefined, а не число, и `undefined < m`
- * в JS даёт false, но на это полагаться не будем.
- *
- * @param {Object} cache
- * @param {number} i индекс в damagedRoadIds
- * @returns {boolean}
- */
 function isCachedRoadDamaged(cache, i) {
   const h = cache.damagedRoadHits[i];
   const m = cache.damagedRoadHitsMax[i];
   return typeof h === "number" && typeof m === "number" && h >= 0 && h < m;
 }
 
-/**
- * Повреждённые дороги — из предвычисленного списка сканера (правка шага 2).
- *
- * Было: Game.getObjectById на КАЖДУЮ дорогу комнаты каждый тик (100-300
- * вызовов x 0.000152 CPU = до 0.045 CPU/тик на комнату). Условным был только
- * push, а не сам резолв: комментарий выше обещал «почти всегда 0 вызовов»,
- * но резолв шёл по всему списку дорог.
- *
- * Теперь сканер отмечает повреждённые дороги в том же проходе по
- * FIND_STRUCTURES, где и так собирает roadIds (scanner.js, case
- * STRUCTURE_ROAD) — без единого лишнего вызова API, а здесь резолвятся
- * только они. Свежесть списка — CACHE.REFRESH_INTERVAL (20 тиков), как и у
- * остального кэша структур; починенные за это время дороги отсеиваются
- * проверкой hits < hitsMax при резолве.
- *
- * Фолбэк: если кэш пришёл без damagedRoadIds (чужая фикстура, старый кэш в
- * heap), работает прежний полный обход — поведение не меняется.
- *
- * Третий аргумент numbersOnly (правка 29.09.2026, вариант B плана) — для
- * потребителя, которому от структуры нужны только числа: генератор
- * repair-задач сравнивает hits с hitsMax * 0.5 (task.generators.js) и объект
- * ему не нужен вовсе. В этом режиме список берётся прямо из чисел кэша, без
- * единого Game.getObjectById: замер показал 0.15272 CPU/тик на резолв 752
- * дорог и ещё 0.08158 CPU/тик на перебор их генератором при нуле найденных
- * кандидатов (docs/CPU-BASELINE.md, раздел 12).
- *
- * Элементы в этом режиме — НЕ объекты Structure, а лёгкие дескрипторы
- * { id, hits, hitsMax }, где hits/hitsMax взяты из кэша сканера (возраст до
- * CACHE.REFRESH_INTERVAL тиков). Задаче нужен только id (task.executors сам
- * резолвит цель и сам проверяет hits перед действием), поэтому подмена
- * объекта дескриптором безопасна.
- *
- * @param {Object} cache кэш сканера комнаты
- * @param {Array} out массив, в который складываются результаты
- * @param {boolean} [numbersOnly] не резолвить объекты, отдать числа из кэша
- */
 function collectDamagedRoads(cache, out, numbersOnly) {
   const damagedIds = cache.damagedRoadIds;
 
@@ -182,7 +101,6 @@ function collectDamagedRoads(cache, out, numbersOnly) {
 
   for (let i = 0; i < damagedIds.length; i++) {
     if (numbersOnly) {
-      // Без резолва: берём числа, снятые сканером в том же проходе.
       if (!isCachedRoadDamaged(cache, i)) continue;
       out.push({
         id: damagedIds[i],
@@ -193,13 +111,10 @@ function collectDamagedRoads(cache, out, numbersOnly) {
     }
 
     const road = Game.getObjectById(damagedIds[i]);
-    // road.my !== false, а не road.my: дорога не имеет владельца, поэтому
-    // движок отдаёт undefined — строгая проверка выбросила бы все дороги.
     if (road && road.my !== false && road.hits < road.hitsMax) out.push(road);
   }
 }
 
-/** Резолвит массив id в объекты, пропуская исчезнувшие. */
 function resolveByIds(ids) {
   const out = [];
   if (!ids) return out;
@@ -210,17 +125,6 @@ function resolveByIds(ids) {
   return out;
 }
 
-/**
- * Стены и валы комнаты — ЛЕНИВО (задание 7 плана).
- *
- * Раньше buildRoomState резолвил их каждый тик на каждую комнату: это
- * сотни Game.getObjectById (замерено 0.000152 CPU каждый) на комнату за
- * тик, тогда как нужны они раз в TOWER.REPAIR_INTERVAL тиков (ремонт) и
- * раз в TOWER.HOSTILE_CHECK_INTERVAL тиков (резервный детектор атаки).
- *
- * Результат мемоизируется на объекте roomState, а тот живёт один тик —
- * поэтому отдельной инвалидации не требуется.
- */
 function getWallsAndRamparts(roomState) {
   if (!roomState._wallsAndRamparts) {
     roomState._wallsAndRamparts = resolveByIds(roomState.wallIds).concat(
@@ -230,43 +134,12 @@ function getWallsAndRamparts(roomState) {
   return roomState._wallsAndRamparts;
 }
 
-/**
- * Повреждённые структуры комнаты — ЛЕНИВО (вариант B плана, 29.09.2026).
- *
- * Раньше список собирался в buildRoomState КАЖДЫЙ тик на каждую комнату:
- * резолв повреждённых дорог 0.15272 + резолв групп 0.10744 = 0.26016 CPU/тик
- * на империю из 5 комнат (замер 29.09.2026, docs/CPU-BASELINE.md, раздел 12).
- * При этом потребитель, читающий список каждый тик, — генератор
- * repair-задач — берёт числа из кэша сканера (task.generators.js,
- * generateRepairStructures) и эту функцию не трогает вовсе: она вызывается
- * башнями раз в TOWER.REPAIR_INTERVAL тиков (runTowerLogic ниже).
- *
- * Второй замер (раздел 13) показал, что дорогая часть — не дороги, а ГРУППЫ
- * структур: 0.12080 CPU/тик на резолв 366 объектов при нуле повреждённых
- * среди них. Поэтому группы тоже берутся из чисел сканера
- * (scanner.js, collectDamagedStructures) и резолвятся только те, что реально
- * повреждены — обычно ни одной.
- *
- * Мемоизация — на объекте roomState, а он живёт один тик, поэтому отдельной
- * инвалидации не требуется (как у getWallsAndRamparts выше).
- *
- * Терпимость к неполному состоянию: `_structureCache` есть только у
- * roomState, собранного buildRoomState. Прямые вызовы из тестов
- * (tests/task.index.test.js передаёт { roomName, damagedStructures })
- * не должны падать, поэтому отсутствующие части пропускаются.
- *
- * @param {Object} roomState
- * @returns {Array<Structure>}
- */
 function getDamagedStructures(roomState) {
   if (!roomState._damagedStructures) {
     const damaged = [];
     const cache = roomState._structureCache;
 
     if (cache) {
-      // Группы структур: сначала числа, объект — только для повреждённых.
-      // Резолв идёт ДО дорог, чтобы ниже отфильтровать по structureType:
-      // у дорог его нет, у структур он есть.
       collectDamagedStructures(cache, damaged);
       for (let i = 0; i < damaged.length; i++) {
         const live = Game.getObjectById(damaged[i].id);
@@ -276,8 +149,6 @@ function getDamagedStructures(roomState) {
         if (!damaged[i]) damaged.splice(i, 1);
       }
 
-      // Дороги: один резолв на повреждённую дорогу (их сотни, но нужен
-      // живой объект — башня ремонтирует именно его).
       collectDamagedRoads(cache, damaged);
     }
 
@@ -289,18 +160,12 @@ function getDamagedStructures(roomState) {
   return roomState._damagedStructures;
 }
 
-/** Состояние комнаты, которому не обязательно переживать рестарт. */
 function roomHeap(roomName) {
   if (!global.__roomHeap) global.__roomHeap = {};
   if (!global.__roomHeap[roomName]) global.__roomHeap[roomName] = {};
   return global.__roomHeap[roomName];
 }
 
-/**
- * Записывает флаг атаки в Memory ТОЛЬКО при смене значения.
- * Раньше underAttack переписывался каждый тик на каждую комнату, хотя
- * меняется раз в сотни тиков.
- */
 function setUnderAttack(roomName, underAttack) {
   if (!Memory.rooms) Memory.rooms = {};
   if (!Memory.rooms[roomName]) Memory.rooms[roomName] = {};
@@ -321,8 +186,6 @@ function detectAttack(roomState) {
     currentTotalHits += wallsAndRamparts[i].hits;
   }
 
-  // lastWallHits — в heap: это детектор, а не состояние Империи. После
-  // рестарта он просто начнёт отсчёт заново (как при первом запуске).
   const heap = roomHeap(roomName);
   const previousTotalHits = heap.lastWallHits;
   heap.lastWallHits = currentTotalHits;
@@ -334,38 +197,11 @@ function detectAttack(roomState) {
   return previousTotalHits - currentTotalHits > ATTACK_DROP_THRESHOLD;
 }
 
-/**
- * Тик ремонта башен — СВОЙ у каждой комнаты.
- *
- * Раньше условие было общим для всей империи (`Game.time % TOWER.REPAIR_INTERVAL
- * === 0`), поэтому все 16 башен всех 5 комнат били ремонтом в ОДИН тик:
- * замер 29.09.2026 (scripts/cpu.peaks.measure.js, флаг Memory.cpuGenProfile,
- * 92 окна) — 4.5031 CPU в этом тике против 0.0464 CPU/тик в среднем, то есть
- * 16 интентов × 0.2 CPU + резолв стен и повреждённых в одном тике.
- *
- * Фаза берётся хэшем имени комнаты — тем же детерминированным сдвигом, который
- * уже разносит перестройку кэша сканера (scanner.js rebuildStagger). Среднее и
- * поведение при этом НЕ меняются: каждая башня по-прежнему ремонтирует 1 раз
- * в TOWER.REPAIR_INTERVAL тиков, меняется только тик, в который это происходит.
- *
- * @param {string} roomName
- * @returns {boolean}
- */
 function isTowerRepairTick(roomName) {
   const phase = scanner.rebuildStagger(roomName) % TOWER.REPAIR_INTERVAL;
   return (Game.time + phase) % TOWER.REPAIR_INTERVAL === 0;
 }
 
-/**
- * Валы комнаты — ЛЕНИВО и с мемоизацией на roomState (как getWallsAndRamparts).
- *
- * Стены в цели ремонта больше не входят (они не распадаются), поэтому
- * резолвятся только валы: 26 объектов вместо 188 в самой большой комнате.
- * roomState живёт один тик, поэтому отдельной инвалидации не требуется.
- *
- * @param {Object} roomState
- * @returns {Array<Structure>}
- */
 function getRamparts(roomState) {
   if (!roomState._ramparts) {
     roomState._ramparts = resolveByIds(roomState.rampartIds);
@@ -373,34 +209,6 @@ function getRamparts(roomState) {
   return roomState._ramparts;
 }
 
-/**
- * Цель ремонта башен — одна на комнату, с НАИБОЛЬШЕЙ долей потерянных хитов.
- *
- * Правка 29.09.2026 (решение человека, пункты 1-3). Что изменилось:
- *
- * 1. СТЕНЫ ИСКЛЮЧЕНЫ. Constructed wall в Screeps не распадается вовсе: движок
- *    (src/processor/intents/constructedWalls/tick.js) не трогает hits — он
- *    только выставляет hitsMax по уровню контроллера и удаляет стену по
- *    таймеру decayTime, который ставится стенам в ЧУЖОЙ комнате. Ремонт стен
- *    был фиктивной статьёй расхода, а порог Memory.rooms[r].wallThreshold
- *    бессмысленно рос на 1000 каждый тик ремонта (стены выше порога всегда).
- *
- * 2. Порог сравнивается не по абсолютным хитам, а по ДОЛЕ потерянных:
- *    hitsMax у вала на RCL8 — 300 000 000 (RAMPART_HITS_MAX), у дороги — 5000.
- *    Абсолютный дефицит всегда «выигрывал» бы вал, и дороги не ремонтировались
- *    бы никогда. Доля же у почти целого вала — 0.03 %, у дороги 3000/5000 — 40 %.
- *
- * 3. Цель берётся только если дефицит хитов не меньше одного действия башни
- *    (TOWER.REPAIR_POWER = 800, @screeps/common lib/constants.js:251): иначе
- *    движок обрежет хиты по hitsMax и 10 энергии уйдут в 1 хит.
- *
- * Числа дорог и владельческих структур берутся из кэша сканера (без резолва
- * объектов), объект резолвится ОДИН раз — для победителя. Валы и storage с
- * terminal смотрим объектами: их десятки, а не сотни.
- *
- * @param {Object} roomState
- * @returns {Structure|null}
- */
 function pickRepairTarget(roomState) {
   const cache = roomState._structureCache;
 
@@ -409,7 +217,6 @@ function pickRepairTarget(roomState) {
   let bestLoss = 0;
 
   if (cache) {
-    // Дороги: hits/hitsMax сняты сканером в его проходе (scanner.js).
     const roadIds = cache.damagedRoadIds;
     if (roadIds) {
       for (let i = 0; i < roadIds.length; i++) {
@@ -426,7 +233,6 @@ function pickRepairTarget(roomState) {
       }
     }
 
-    // Владельческие структуры: плоский Int32Array по stride 3 — [тип, hits, hitsMax].
     const stats = cache.damagedStats;
     const ids = cache.damagedIds;
     if (stats && ids) {
@@ -445,9 +251,6 @@ function pickRepairTarget(roomState) {
     }
   }
 
-  // Валы: распадаются (300 хитов за 100 тиков, ramparts/tick.js), поэтому
-  // участвуют наравне со всеми. Объектов десятки — резолв дешёвый и
-  // мемоизируется на roomState (getRamparts), как и у стен раньше.
   const ramparts = getRamparts(roomState);
   for (let i = 0; i < ramparts.length; i++) {
     const s = ramparts[i];
@@ -461,7 +264,6 @@ function pickRepairTarget(roomState) {
     }
   }
 
-  // storage и terminal в числах сканера не перечислены — смотрим объектами.
   const extra = [roomState.storage, roomState.terminal];
   for (let i = 0; i < extra.length; i++) {
     const s = extra[i];
@@ -476,10 +278,7 @@ function pickRepairTarget(roomState) {
     }
   }
 
-  // Объект резолвится только для победителя, пришедшего из чисел кэша:
-  // валы, storage и terminal уже под рукой.
   const target = bestObj || (bestId ? Game.getObjectById(bestId) : null);
-  // Между сканом кэша и этим тиком цель могли починить или снести.
   if (!target || target.hits >= target.hitsMax) return null;
   return target;
 }
@@ -490,8 +289,6 @@ function runTowerLogic(roomState) {
 
     const roomName = roomState.roomName;
     const heap = roomHeap(roomName);
-    // После рестарта heap пуст — подхватываем последнее известное значение
-    // из Memory, чтобы не потерять тик на повторное обнаружение атаки.
     if (heap.underAttack === undefined) {
       heap.underAttack = !!(
         Memory.rooms &&
@@ -500,16 +297,9 @@ function runTowerLogic(roomState) {
       );
     }
 
-    // Основной сигнал — присутствие враждебных крипов. Скан — через
-    // threat.getHostiles: defense.manager в этом же тике уже сканировал
-    // комнату (empire.js вызывает его раньше roomManager), и башни
-    // переиспользуют список без второго room.find.
     const hostiles = getHostiles(roomState.room);
     let underAttack = hostiles.length > 0;
 
-    // Резервный сигнал — падение hits стен и валов: стены могут бить и без
-    // враждебных крипов в поле зрения. Обход дорогой, поэтому раз в
-    // TOWER.HOSTILE_CHECK_INTERVAL тиков, а не каждый тик.
     if (
       !underAttack &&
       Game.time % TOWER.HOSTILE_CHECK_INTERVAL === 0 &&
@@ -523,25 +313,14 @@ function runTowerLogic(roomState) {
     heap.underAttack = underAttack;
     setUnderAttack(roomName, underAttack);
 
-    // Тик ремонта у каждой комнаты свой — роль читает готовый флаг, а не
-    // Game.time, иначе фаза комнаты в роли не учитывалась бы.
     const repairTick = isTowerRepairTick(roomName);
     roomData.canRepair = repairTick;
 
     if (repairTick) {
-      // Только крипы, физически находящиеся в комнате: heal() по крипу
-      // из другой комнаты — бесполезный интент.
       roomData.woundedCreep = roomState.creepsInRoom.find(
         c => c.hits < c.hitsMax,
       );
 
-      // ОДНА цель на комнату и ОДНА башня под неё — ближайшая к цели.
-      // Почему одна башня: интент стоит 0.2 CPU, а 16 башен по одной цели
-      // давали пик 4.5031 CPU раз в 15 тиков (замер 29.09.2026) — при том,
-      // что распад всей империи (валы 78 + дороги 75 хитов/тик) с запасом
-      // покрывается одним действием на комнату за тик ремонта.
-      // Ближайшая башня даёт максимум хитов: у repair падение по дальности
-      // (TOWER_OPTIMAL_RANGE 5, TOWER_FALLOFF_RANGE 20 — @screeps/common).
       const target = pickRepairTarget(roomState);
 
       if (target) {
@@ -583,25 +362,13 @@ function runLinkLogic(roomState) {
 }
 
 module.exports = {
-  // Экспортируется для офлайн-тестов (tests/tower.attack.test.js):
-  // логика башен и детектор атаки проверяются без запуска всего цикла.
   runTowerLogic,
   detectAttack,
-  // Экспортируется для тестов и для роли (roomData.canRepair): тик ремонта
-  // башен у каждой комнаты свой, см. комментарий к функции.
   isTowerRepairTick,
 
-  // Экспортируется для генератора repair-задач (task.generators.js):
-  // список повреждённых структур комнаты собирается лениво.
   getDamagedStructures,
 
-  /**
-   * Возвращает массив всех комнат, принадлежащих игроку.
-   * @returns {Room[]}
-   */
   getOwnedRooms: function () {
-    // for...in вместо Object.values().filter(): без массива всех видимых
-    // комнат и без промежуточного массива на фильтрацию.
     const owned = [];
     for (const name in Game.rooms) {
       const room = Game.rooms[name];
@@ -610,27 +377,15 @@ module.exports = {
     return owned;
   },
 
-  /**
-   * Строит объект состояния для одной комнаты.
-   * @param {Room} room
-   * @returns {Object} roomState
-   */
   buildRoomState: function (room, precomputedCreeps, precomputedCreepsInRoom) {
     const cache = scanner.getStructureCache(room);
 
-    // Один проход с push вместо map().filter() на каждую группу: было 13 пар
-    // массивов-посредников на комнату за тик, осталось 13 итоговых.
     const grouped = {
       spawns: resolveByIds(cache.spawnIds),
       towers: resolveByIds(cache.towerIds),
       links: resolveByIds(cache.linkIds),
       labs: resolveByIds(cache.labIds),
       extensions: resolveByIds(cache.extensionIds),
-      // roads убран: roomState.roads не читается ни одним модулем, а резолв
-      // стоил Game.getObjectById на каждую дорогу комнаты (100-300 вызовов x
-      // 0.000152 CPU = до 0.045 CPU/тик на комнату). Дороги нужны только как
-      // кандидаты в ремонт — они и так попадают в damagedStructures через
-      // генератор задач, который берёт их из сканера.
       factories: resolveByIds(cache.factoryId ? [cache.factoryId] : null),
       powerSpawns: resolveByIds(
         cache.powerSpawnId ? [cache.powerSpawnId] : null,
@@ -647,25 +402,15 @@ module.exports = {
       ? Game.getObjectById(cache.terminalId)
       : null;
 
-    // Повреждённые структуры больше НЕ собираются здесь (вариант B плана):
-    // список строится лениво, при первом обращении через
-    // getDamagedStructures (см. её комментарий). Башни берут цель из чисел
-    // кэша сканера (pickRepairTarget), а генератор repair-задач — тоже числами.
 
-    // Источники энергии — статичны, резолвятся из кэша
     const sources = resolveByIds(cache.sourceIds);
 
-    // Крипы, приписанные к данной комнате — если список уже собран заранее
-    // (buildAllRoomStates группирует всех крипов за один проход, а не за N),
-    // используем его; иначе (прямой вызов buildRoomState) считаем сами.
     const creeps =
       precomputedCreeps ||
       Object.values(Game.creeps).filter(
         c => c.memory.homeRoom === room.name || c.room.name === room.name,
       );
 
-    // Физически находящиеся в комнате — для задач, привязанных к месту
-    // (лечение башней), а не к принадлежности крипа комнате.
     const creepsInRoom =
       precomputedCreepsInRoom ||
       Object.values(Game.creeps).filter(
@@ -683,24 +428,17 @@ module.exports = {
       terminal,
       towers: grouped.towers,
       extensions: grouped.extensions,
-      // Только id: объекты резолвятся лениво, см. getWallsAndRamparts.
       wallIds: cache.wallIds,
       rampartIds: cache.rampartIds,
-      // Список повреждённых — ленивый: пока его никто не читал, он не стоит
-      // ни одного Game.getObjectById. Первое чтение мемоизируется на этом же
-      // объекте (геттер подменяет себя массивом — roomState живёт один тик).
       get damagedStructures() {
         if (!this._damagedStructures) {
           this._damagedStructures = getDamagedStructures(this);
         }
         return this._damagedStructures;
       },
-      // Кэш сканера: источник чисел и для ленивого резолва, и для генератора
-      // repair-задач (он читает повреждённые дороги и структуры без резолва).
       _structureCache: cache,
       creeps,
       creepsInRoom,
-      // Стройплощадки комнаты из общего индекса (один проход за тик).
       constructionSites: scanner.getSitesByRoom()[room.name] || [],
       sources,
       links: grouped.links,
@@ -714,24 +452,10 @@ module.exports = {
     };
   },
 
-  /**
-   * Возвращает массив roomState для всех собственных комнат.
-   * @returns {Object[]} массив roomState
-   */
   buildAllRoomStates: function () {
     const rooms = this.getOwnedRooms();
     const roomNames = new Set(rooms.map(r => r.name));
 
-    // Один проход по всем крипам империи вместо повторного
-    // Object.values(Game.creeps).filter() внутри buildRoomState на каждую комнату.
-    //
-    // ОДИН КРИП — РОВНО ОДИН roomState. Приоритет у homeRoom: именно он
-    // «владеет» крипом (квоты ролей, спавн). Раньше крип попадал и в свою
-    // homeRoom, и в текущую физическую комнату, если они различались, —
-    // и исполнял логику дважды за тик, а countRole считал его дважды.
-    //
-    // Кто физически находится в комнате — отдельный список creepsInRoom
-    // (нужен башням для лечения: лечить крипа из другой комнаты бессмысленно).
     const creepsByRoom = {};
     const creepsInRoom = {};
 
@@ -762,23 +486,11 @@ module.exports = {
     );
   },
 
-  /**
-   * Запускает все комнатные подсистемы для одной комнаты:
-   * спавн, задачи воркеров, крипы, башни, линки, фабрика.
-   * @param {Object} roomState
-   */
   runRoom: function (roomState) {
-    // Уровень нагрузки читается ОДИН раз на комнату, а не в каждом условии:
-    // уровни только повышаются, поэтому кэш внутри тика безопасен (сам
-    // loadShed уровень не кэширует — переключение из консоли действует
-    // со следующего обращения).
     const shed = loadShed.effectiveLevel();
     const shedLite = shed >= 1;
     const shedHard = shed >= 2;
 
-    // Расширения недолиты: пока энергия комнаты ниже доли от ёмкости,
-    // фоновые задачи (ремонт, стройка, апгрейд) не ставим — единственный
-    // воркер должен заливать spawn/extension, иначе комната садится.
     const energyLow =
       roomState.room &&
       typeof roomState.room.energyAvailable === "number" &&
@@ -790,39 +502,11 @@ module.exports = {
       cpuMonitor.trackRole("spawnManager", () => spawnManager.run(roomState));
     }
     cpuMonitor.trackRole("taskManager", () => {
-      // ── Замер цены КАЖДОГО генератора задач ──────────────────────────
-      // Включается флагом Memory.cpuGenProfile = true (снять —
-      // `delete Memory.cpuGenProfile`). Пока флаг не задан, генераторы
-      // вызываются напрямую, одним вызовом функции — накладных расходов нет.
-      //
-      // Почему по флагу, а не всегда: 6 генераторов × 5 комнат = 30 вызовов за
-      // тик, а trackRole стоит 0.0007-0.0017 CPU за вызов
-      // (docs/PROFILING-ON-DEMAND.md:83), то есть включённый замер добавляет
-      // 0.02-0.05 CPU/тик. Тот же приём, что у поролевого профиля крипов:
-      // подробный замер — по требованию, а не постоянно.
-      //
-      // Имена с префиксом "gen." не сталкиваются ни с именами ролей
-      // (worker, miner, linkWorker), ни с именами подсистем: и то и другое
-      // пишется в один объект Memory.cpuStats.subsystems (cpuMonitor.js:70-73).
       const genProfile = Memory.cpuGenProfile === true;
       const gen = genProfile
         ? (name, fn) => cpuMonitor.trackRole("gen." + name, () => fn(roomState))
         : (name, fn) => fn(roomState);
 
-      // Выключенный в TASK_CONFIG генератор не вызывается ВООБЩЕ: раньше все
-      // 11 вызывались всегда, и 5 из них (powerSpawn x2, factoryEnergy,
-      // factoryBattery, terminalResources) делали только `if (!flag) return`
-      // — это 5 лишних вызовов на комнату за тик, каждый со своим замыканием
-      // и чтением roomState. Набор задач и их порядок в очереди при этом НЕ
-      // меняются: выключенный генератор и раньше ничего не создавал.
-      //
-      // ── loadShed ─────────────────────────────────────────────────────
-      // Понижение нагрузки НЕ удаляет уже стоящие задачи и не меняет их
-      // порядок: оно лишь перестаёт СТАВИТЬ новые фоновые задачи. Поэтому
-      // при lite/hard воркеры дорабатывают то, что уже в очереди (и FIFO
-      // сохраняется), а срочное (спавны, башни, терминал на hard) ставится
-      // всегда. При max срочное тоже продолжает ставиться — бот должен
-      // выжить, а не остановиться.
       if (systems.fillSpawnsExtensions) {
         gen(
           "fillSpawnsExtensions",
@@ -874,7 +558,6 @@ module.exports = {
       ) {
         gen("fillTowers", taskGenerators.generateFillTowers);
       }
-      // Фоновое: апгрейд, стройка, ремонт — только в обычном режиме.
       if (
         systems.repairStructures &&
         !shedLite &&
@@ -911,11 +594,6 @@ module.exports = {
         labManager.run(Game.rooms[roomState.roomName]),
       );
     }
-    // Шаг 8: проверка читается В ТОЧКЕ ВЫЗОВА, а не из `shed` выше (он прочитан
-    // в начале комнаты, room.manager.js:610). Фабрика и powerSpawn идут ПОСЛЕ
-    // ролевой логики и башен, поэтому пик внутри этой же комнаты иначе в гейт не
-    // попадёт. Цена — один Game.cpu.getUsed() на комнату за тик
-    // (0.000256–0.000310 CPU за вызов, docs/PROFILING-ON-DEMAND.md:82).
     if (!shedHard && !loadShed.overBudget()) {
       if (systems.factoryManager) {
         cpuMonitor.trackRole("factoryManager", () =>
@@ -930,11 +608,6 @@ module.exports = {
     }
   },
 
-  /**
-   * Главный метод уровня комнат: строит состояния и запускает
-   * логику для каждой собственной комнаты.
-   * @returns {Object[]} массив roomState
-   */
   run: function () {
     const roomStates = this.buildAllRoomStates();
 

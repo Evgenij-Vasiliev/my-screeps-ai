@@ -1,13 +1,6 @@
 const taskManager = require("task.manager");
 const systems = require("systems");
 const energyPolicy = require("./energy.policy");
-// Числа повреждённых структур берутся из кэша сканера, а НЕ из room.manager.
-// Это принципиально: room.manager сам подключает task.generators
-// (room.manager.js, строка с require("./task.generators")), поэтому обратный
-// require создавал цикл и на шарде падал с
-// «Circular reference to module 'room.manager'» — движок Screeps, в отличие
-// от Node, циклы не разрешает. Направление «generators → scanner» ациклично:
-// scanner зависит только от constants.
 const scanner = require("scanner");
 const {
   POWER_SPAWN,
@@ -21,7 +14,6 @@ const {
 
 const TASK_TYPE = "fillSpawnsExtensions";
 
-// Поля, по которым задача считается дублем (задание 9 плана).
 const FIELDS_FILLSPAWNS = ["type", "targetId", "sourceId", "resourceType"];
 
 function isDuplicateTask(roomName, candidate) {
@@ -54,22 +46,6 @@ function generateFillSpawnsExtensions(roomState) {
     return;
   }
 
-  // ── Дешёвый отсев: есть ли в комнате куда заливать вообще ────────────
-  // energyAvailable/energyCapacityAvailable — суммы по ВСЕМ spawn и extension
-  // комнаты, их считает движок (@types/screeps:4321-4328: «Total amount of
-  // energy available in all spawns and extensions in the room»). Равенство
-  // означает «полны все»: тогда needsEnergy() ложно для каждого из ~60
-  // объектов комнаты, и обход не нашёл бы ни одного кандидата.
-  //
-  // Замер shard3 29.09.2026 (scripts/cpu.peaks.measure.js, флаг
-  // Memory.cpuGenProfile, 92 окна): во ВСЕХ 5 комнатах империи
-  // energyAvailable == energyCapacityAvailable (12600/12600, 10000/10000,
-  // 11600/11600, 10600/10600, 12600/12600) и needy = 0, а обход 285 объектов
-  // обходился в 0.7921 CPU/тик — 77 % всего блока taskManager и ~18 % расхода
-  // империи. Результат генератора при этом пустой: ни одной задачи.
-  //
-  // Проверка типов — для офлайн-тестов: у заглушки roomState этих полей нет,
-  // и тогда генератор работает как раньше (обход), а не молча выключается.
   const roomEnergy = room && room.energyAvailable;
   if (
     typeof roomEnergy === "number" &&
@@ -80,31 +56,13 @@ function generateFillSpawnsExtensions(roomState) {
 
   const roomName = roomState.roomName;
 
-  // ── Гейт по глубине очереди (решение человека 30.09.2026) ────────────
-  // Пока свободных (никем не зарезервированных) задач этого типа в комнате
-  // уже не меньше TASK_CONFIG.FILLSPAWNS_QUEUE_GATE, сканировать
-  // spawn/extension нечего: свободную задачу воркер и так найдёт, а скан
-  // стоит 0.021-0.025 CPU на неполную комнату за тик
-  // (scripts/task.manager.bench.js, реплика цикла, N=300).
-  //
-  // Замер состояния очередей shard3 30.09.2026 (read-only): в 4 комнатах из 5
-  // в очереди 12-18 задач, свободных 10-16, воркеров 2 на комнату.
-  // freeTasks — O(1) по счётчику индекса (task.manager.js, freeTasks).
-  //
-  // Гейт НЕ меняет ни addTask, ни FIFO, ни потолок постановки: он лишь
-  // пропускает скан, когда очередь и без него не пуста. Откат — поставить
-  // TASK_CONFIG.FILLSPAWNS_QUEUE_GATE = 0.
   const gate = TASK_CONFIG.FILLSPAWNS_QUEUE_GATE;
   if (gate > 0 && taskManager.freeTasks(roomName, TASK_TYPE) >= gate) {
     return;
   }
 
-  // storage.id читается один раз на комнату, а не на каждого кандидата:
-  // свойство игрового объекта — вызов функции (см. комментарий в needsEnergy).
   const storageId = storage.id;
 
-  // Один проход по двум спискам вместо spawns.concat(extensions): раньше на
-  // каждую комнату за тик создавался промежуточный массив на 60+ элементов.
   const groups = [spawns, extensions];
 
   for (let g = 0; g < groups.length; g++) {
@@ -113,9 +71,6 @@ function generateFillSpawnsExtensions(roomState) {
     for (let i = 0; i < list.length; i++) {
       const target = list[i];
 
-      // Стоимость для бюджета — реальная потребность цели, а не полный
-      // рюкзак 1600: иначе одна задача на extension забирала бы весь
-      // периодный лимит spawn. neededEnergy читает .energy один раз.
       const need = neededEnergy(target);
       if (need <= 0) {
         continue;
@@ -136,10 +91,6 @@ function generateFillSpawnsExtensions(roomState) {
         continue;
       }
 
-      // addTask возвращает false, когда на эту комнату и тип в этом тике уже
-      // поставлен потолок TASK_CONFIG.MAX_NEW_TASKS_PER_TYPE_PER_TICK
-      // (task.manager.js:253-255). Дальше ни одна задача не добавится —
-      // прекращаем обход, не строя ключи дублей для остальных кандидатов.
       if (!taskManager.addTask(roomName, TASK_TYPE, candidate)) {
         return;
       }
@@ -147,7 +98,6 @@ function generateFillSpawnsExtensions(roomState) {
   }
 }
 
-// Поля, по которым задача считается дублем (задание 9 плана).
 const FIELDS_POWERSPAWNPOWER = ["type", "targetId", "resourceType"];
 
 function isDuplicatePowerSpawnPowerTask(roomName, candidate) {
@@ -159,7 +109,6 @@ function isDuplicatePowerSpawnPowerTask(roomName, candidate) {
   );
 }
 
-// Поля, по которым задача считается дублем (задание 9 плана).
 const FIELDS_POWERSPAWNENERGY = [
   "type",
   "sourceId",
@@ -259,7 +208,6 @@ function generateFillPowerSpawnEnergy(roomState) {
   taskManager.addTask(roomName, "fillPowerSpawnEnergy", candidate);
 }
 
-// Поля, по которым задача считается дублем (задание 9 плана).
 const FIELDS_FILLFACTORYENERGY = [
   "type",
   "sourceId",
@@ -288,8 +236,6 @@ function generateFillFactoryEnergy(roomState) {
     return;
   }
 
-  // Партия уже лежит в фабрике — подвоз не нужен, производство решит
-  // factory.manager. Буфера 2000 больше нет: одна задача = ровно 600.
   if ((factory.store[RESOURCE_ENERGY] || 0) >= FACTORY.BATCH_ENERGY) {
     return;
   }
@@ -311,7 +257,6 @@ function generateFillFactoryEnergy(roomState) {
   taskManager.addTask(roomName, "fillFactoryEnergy", candidate);
 }
 
-// Поля, по которым задача считается дублем (задание 9 плана).
 const FIELDS_COLLECTFACTORYBATTERY = [
   "type",
   "sourceId",
@@ -358,7 +303,6 @@ function generateCollectFactoryBattery(roomState) {
   taskManager.addTask(roomName, "collectFactoryBattery", candidate);
 }
 
-// Поля, по которым задача считается дублем (задание 9 плана).
 const FIELDS_FILLTERMINALENERGY = [
   "type",
   "sourceId",
@@ -384,16 +328,11 @@ function generateFillTerminalEnergy(roomState) {
   }
 
   if (terminal.store[RESOURCE_ENERGY] > TERMINAL_SUPPLY.ENERGY_TARGET) {
-    // Излишек в терминале: везём обратно в хранилище.
     const back = {
       type: "transfer",
       sourceId: terminal.id,
       targetId: storage.id,
       resourceType: RESOURCE_ENERGY,
-      // Расхода нет: энергия возвращается в Storage. Классификация всё равно
-      // обязательна — energy.policy не пропускает энергетическую задачу без
-      // направления, а budgetCost 0 объявлен явно, чтобы 0 не считался
-      // «стоимость не определена» (energy.policy.isEnergyTask).
       direction: "storage",
       budgetCost: 0,
     };
@@ -414,8 +353,6 @@ function generateFillTerminalEnergy(roomState) {
     return;
   }
 
-  // Стоимость рейса: дефицит до цели, но не больше 500 —
-  // как у towers/repair/build (один рейс воркера, energy.policy.taskBudgetCost).
   const need = Math.min(
     TERMINAL_SUPPLY.ENERGY_TARGET - terminal.store[RESOURCE_ENERGY],
     500,
@@ -426,10 +363,6 @@ function generateFillTerminalEnergy(roomState) {
     sourceId: storage.id,
     targetId: terminal.id,
     resourceType: RESOURCE_ENERGY,
-    // Бюджет направления "terminal" (BUDGET VERSION 15). Раньше задача шла
-    // без direction/стоимости и проходила бесплатно — живой замер shard3
-    // показал charged 300 из 30 000 при 750 000 энергии в терминалах.
-    // Стоимость — сколько энергии задачи не хватает до цели, не больше рейса.
     reserve: need,
     maxEnergy: need,
     budgetCost: need,
@@ -443,7 +376,6 @@ function generateFillTerminalEnergy(roomState) {
   taskManager.addTask(roomName, "fillTerminalEnergy", candidate);
 }
 
-// Поля, по которым задача считается дублем (задание 9 плана).
 const FIELDS_FILLTERMINALRESOURCE = [
   "type",
   "sourceId",
@@ -472,11 +404,6 @@ function generateFillTerminalResources(roomState) {
   const batch = TERMINAL_SUPPLY.DRAIN_BATCH;
   const exports = (Memory.rooms[roomName] || {}).terminalExports || {};
 
-  // ── Слив: терминал → склад ────────────────────────────────────────────
-  // Только излишек сверх «keep + заказанное сетью», партией не меньше batch.
-  // Энергию не трогаем; power, наоборот, сливаем. На комнату — не больше
-  // одной задачи: все задачи слива имеют один sourceId/targetId, поэтому
-  // проверка по этим двум полям отсекает вторую.
   const drainBusy = taskManager.hasDuplicate(
     roomName,
     "fillTerminalResources",
@@ -492,7 +419,6 @@ function generateFillTerminalResources(roomState) {
       const reserve = keep + (exports[resourceType] || 0);
       if (amount < reserve + batch) continue;
 
-      // Некуда сливать — оставляем в терминале (рынок продаст излишек).
       if (
         storage.store.getFreeCapacity(resourceType) <
         TERMINAL_SUPPLY.DRAIN_BATCH
@@ -510,13 +436,10 @@ function generateFillTerminalResources(roomState) {
       if (isDuplicateFillTerminalResourceTask(roomName, drain)) continue;
 
       taskManager.addTask(roomName, "fillTerminalResources", drain);
-      break; // одна задача слива на комнату за тик
+      break;
     }
   }
 
-  // ── Доливка: склад → терминал до keep ─────────────────────────────────
-  // Пока висит задача слива, доливку не ставим: иначе воркеры будут
-  // возить один и тот же ресурс в обе стороны.
   if (drainBusy) return;
 
   for (const resourceType in storage.store) {
@@ -548,7 +471,6 @@ function generateFillTerminalResources(roomState) {
   }
 }
 
-// Поля, по которым задача считается дублем (задание 9 плана).
 const FIELDS_FILLTOWERS = ["type", "targetId", "sourceId", "resourceType"];
 
 function isDuplicateFillTowersTask(roomName, candidate) {
@@ -569,10 +491,6 @@ function generateFillTowers(roomState) {
   }
 
   for (const tower of towers) {
-    // .energy — алиас store[RESOURCE_ENERGY] (@types/screeps:5343-5355):
-    // чтение свойства дешевле, чем store[RESOURCE_ENERGY] (замер 30.09.2026,
-    // scripts/task.manager.bench.js, случай 12d: обращение к store + вызов
-    // getCapacity стоит 0.0193 CPU на 62 объекта, алиасы — 0.0034).
     if (tower.energy >= TOWER.SUPPLY_THRESHOLD) {
       continue;
     }
@@ -597,7 +515,6 @@ function generateFillTowers(roomState) {
 
 const REPAIR_THRESHOLD_RATIO = 0.5;
 
-// Поля, по которым задача считается дублем (задание 9 плана).
 const FIELDS_REPAIR = ["targetId"];
 
 function isDuplicateRepairTask(roomName, candidate) {
@@ -618,11 +535,7 @@ function generateRepairStructures(roomState) {
     !!cache && !!cache.damagedRoadIds && !!cache.damagedRoadHits;
 
   if (hasNumbers) {
-    // Дороги воркерам больше не ставим: их ремонтируют башни. Дальние
-    // дороги сейчас не используются (будут нужны на этапе дальней добычи).
 
-    // Группы структур (spawns/towers/extensions/links/labs и остальные) —
-    // числами. Дескрипторы собираются в один массив на вызов.
     const groups = [];
     scanner.collectDamagedStructures(cache, groups);
 
@@ -636,8 +549,6 @@ function generateRepairStructures(roomState) {
     return;
   }
 
-  // Фолбэк для старого кэша в heap и для фикстур тестов: объекты, уже
-  // собранные вызывающим кодом.
   const damagedStructures = roomState.damagedStructures;
   if (!damagedStructures) return;
 
@@ -649,20 +560,6 @@ function generateRepairStructures(roomState) {
   }
 }
 
-/**
- * Структура ниже порога ремонта: hits вдвое хуже максимума.
- *
- * `REPAIR_THRESHOLD_RATIO` = 0.5, сравнение `hits < hitsMax * 0.5` записано
- * как `hits * (1 / 0.5) < hitsMax`, то есть `hits * 2 < hitsMax`: так в
- * горячем цикле нет ни деления, ни дробного множителя (элементов сотни,
- * проверка идёт каждый тик). Числа приходят либо из кэша сканера (дороги),
- * либо с живых объектов (группы структур); undefined (источник без снимка)
- * не проходит проверку.
- *
- * @param {number|undefined} hits
- * @param {number|undefined} hitsMax
- * @returns {boolean}
- */
 function isBelowRepairThreshold(hits, hitsMax) {
   return (
     typeof hits === "number" &&
@@ -671,23 +568,11 @@ function isBelowRepairThreshold(hits, hitsMax) {
   );
 }
 
-/**
- * Живой объект ещё повреждён.
- *
- * Нужно только для дорог: их hits взяты из кэша сканера (возраст до
- * CACHE.REFRESH_INTERVAL тиков), поэтому кандидат проверяется по-настоящему.
- * Кандидатов единицы, а дорог в списке сотни — резолв идёт только по
- * прошедшим порог, обычно это 0 объектов.
- *
- * @param {string} id
- * @returns {boolean}
- */
 function isLiveDamaged(id) {
   const live = Game.getObjectById(id);
   return !!live && live.hits < live.hitsMax;
 }
 
-/** Ставит repair-задачу, если такой ещё нет. */
 function addRepairTask(roomName, targetId) {
   const existing =
     Memory.rooms &&
@@ -709,13 +594,6 @@ function addRepairTask(roomName, targetId) {
   taskManager.addTask(roomName, "repairStructures", candidate);
 }
 
-/**
- * Множество targetId, уже стоящих в очереди задач указанного типа.
- * Собирается один раз, чтобы проверка дублей не была O(кандидаты x очередь).
- * @param {string} roomName
- * @param {string} taskType
- * @returns {Set<string>}
- */
 function collectTargetIds(roomName, taskType) {
   const ids = new Set();
   const tasks =
@@ -726,7 +604,6 @@ function collectTargetIds(roomName, taskType) {
 
   if (tasks) {
     for (let i = 0; i < tasks.length; i++) {
-      // null — надгробие задачи, завершённой в этом тике.
       if (tasks[i]) ids.add(tasks[i].targetId);
     }
   }
@@ -739,8 +616,6 @@ function generateBuildStructures(roomState) {
 
   const { roomName } = roomState;
 
-  // Стройплощадки комнаты из общего индекса — без перебора всей Империи
-  // на каждую комнату за тик.
   const sites = roomState.constructionSites;
   if (!sites || sites.length === 0) return;
 
@@ -768,7 +643,6 @@ function generateBuildStructures(roomState) {
   }
 }
 
-// Поля, по которым задача считается дублем (задание 9 плана).
 const FIELDS_UPGRADE = ["targetId"];
 
 function isDuplicateUpgradeTask(roomName, candidate) {
