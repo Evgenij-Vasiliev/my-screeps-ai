@@ -418,32 +418,18 @@ function tryChargeTaskBudget(task) {
 }
 
 /**
- * Возвращает в бюджет НЕИЗРАСХОДОВАННУЮ часть резерва задачи.
+ * Снимает с задачи пометку проверки бюджета (`budgetPeriod`, `budgetCharged`).
  *
- * Вызывается при отмене, освобождении, завершении и снятии задачи. Возврат
- * идемпотентен: поля снимаются в первом же вызове, повторно возвращать нечего.
- * Израсходованное (`energyTaken`) не возвращается никогда — бюджет тратится
- * по факту снятия энергии крипом. Резерв прошлого периода не возвращается в
- * текущий: остаток между периодами не переносится.
+ * Вызывается при отмене, освобождении, завершении и снятии задачи. В бюджет
+ * ничего не возвращается: он списывается по факту снятия энергии из Storage
+ * (chargeTaskWithdrawal). Повторный вызов безопасен.
  *
  * @param {Object} task
- * @returns {number} сколько энергии вернулось в бюджет направления
  */
 function releaseTaskBudget(task) {
-  if (!task || task.budgetPeriod === undefined) return 0;
-
-  const reservedPeriod = task.budgetPeriod;
-  const direction = task.direction;
-  const charged =
-    typeof task.budgetCharged === "number" ? task.budgetCharged : 0;
-  const spent = typeof task.energyTaken === "number" ? task.energyTaken : 0;
-
+  if (!task) return;
   delete task.budgetPeriod;
   delete task.budgetCharged;
-
-  // Резерв при выдаче не списывается, поэтому возвращать в бюджет нечего:
-  // расход учтён по факту снятия в withdrawForTask.
-  return 0;
 }
 
 /**

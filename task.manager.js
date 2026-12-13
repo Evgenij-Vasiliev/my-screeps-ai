@@ -471,8 +471,8 @@ function reserveTask(roomName, taskType, task, creepName) {
 
   if (!queued) return false;
   if (queued.expiresAt && queued.expiresAt <= Game.time) {
-    // Просроченная задача больше не выполнится: её резерв бюджета и бронь
-    // крипа снимаются, иначе бюджет направления удерживался бы вечно.
+    // Просроченная задача больше не выполнится: бронь крипа и пометка
+    // проверки бюджета снимаются.
     if (queued.reservedBy) entry.free++;
     delete queued.reservedBy;
     energyPolicy.releaseTaskBudget(queued);
@@ -512,8 +512,8 @@ function completeTask(roomName, taskType, task) {
 
   if (queued.reservedBy) entry.free++;
   delete queued.reservedBy;
-  // Возвращается только неизрасходованная часть резерва; снятая крипом
-  // энергия (energyTaken) остаётся списанной. Повторный вызов безопасен.
+  // Снимается только пометка проверки бюджета; снятая крипом энергия уже
+  // списана по факту. Повторный вызов безопасен.
   energyPolicy.releaseTaskBudget(queued);
 
   // НАДГРОБИЕ вместо splice: массив не сдвигается, поэтому позиции в
