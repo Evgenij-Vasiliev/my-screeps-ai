@@ -167,39 +167,6 @@ const TASK_ENERGY_LIMITS = {
   powerSpawnManager: 255000,
   marketBuy: 270000,
 };
-
-// КОНТРАКТ ЭНЕРГЕТИЧЕСКОЙ ЗАДАЧИ (этап 0).
-// Поля контракта: reserve — сколько энергии задача вправе забрать за рейс,
-// maxEnergy — потолок рейса, priority — приоритет, expiresAt — TTL
-// (0 = не истекает). Пока значения нулевые: поведение империи не меняется.
-// Заполнение по задачам — этапы 1–4; структура уже готова.
-const TASK_ENERGY_POLICY = {
-  defaults: {
-    reserve: 0,
-    maxEnergy: 0,
-    priority: 0,
-    expiresAt: 0,
-  },
-  // per-task overrides добавляются здесь: tasks.fillFactoryEnergy = {...}
-  tasks: {},
-};
-
-// Совместимость со старым energy.ladder.js и task.generators.js (тройка
-// порогов в виде множителей к STORAGE.ENERGY_MIN). Значения выведены из
-// ENERGY_POLICY, чтобы не было второго источника правды.
-const ladderOf = name => {
-  const band = ENERGY_POLICY.BANDS.find(b => b.name === name);
-  return {
-    on: band.on / STORAGE.ENERGY_MIN,
-    off: (band.on - ENERGY_POLICY.HYSTERESIS) / STORAGE.ENERGY_MIN,
-  };
-};
-const ENERGY_LADDER = {
-  TERMINAL: { on: 1.3, off: 1.2 }, // энергия в терминал — базовая логистика
-  FACTORY: ladderOf("factory"),
-  POWER_SPAWN: ladderOf("powerSpawn"),
-};
-
 const TOWER = {
   // Ремонт дорог/структур передан башням: не ждём 700 энергии, иначе
   // башня с 700 стоит без ремонта. 100 оставляет только аварийный запас.
@@ -523,7 +490,7 @@ const SPAWN_QUOTA = {
   // Почему роль стоит последней: порядок for...in в spawn.manager.js — это
   // приоритет. Атаккер не должен задерживать замену майнера/воркера; при
   // RCL 8 и запасе склада 2000 энергии на тело находятся и после них.
-  attacker: 1,
+  attacker: 0,
 };
 
 // Порог для спавна mineralMiner. Старые 1500 не давали запустить добычу:
@@ -908,10 +875,8 @@ module.exports = {
   TERMINAL_SUPPLY,
   FACTORY,
   BUDGET,
-  ENERGY_LADDER,
   ENERGY_POLICY,
   TASK_ENERGY_LIMITS,
-  TASK_ENERGY_POLICY,
   PRESPAWN_THRESHOLD,
   CREEP_BODIES,
   MINER,
