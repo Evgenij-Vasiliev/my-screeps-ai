@@ -1,15 +1,6 @@
-
 const { TERMINAL_SUPPLY, MARKET } = require("./constants");
 const loadShed = require("loadShed");
 const energyPolicy = require("./energy.policy");
-
-
-const COMPOUNDS = RESOURCES_ALL.filter(
-  r =>
-    r !== RESOURCE_ENERGY &&
-    r !== RESOURCE_BATTERY &&
-    !MARKET.BASE_MINERALS.includes(r),
-);
 
 function getOrders(type, resourceType) {
   const tick = Game.time;

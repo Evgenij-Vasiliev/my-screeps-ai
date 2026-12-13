@@ -1,5 +1,9 @@
-
-const { LAB_PLAN, LAB_BINDING, LAB_BOOST, LAB_PRIORITY } = require("./constants");
+const {
+  LAB_PLAN,
+  LAB_BINDING,
+  LAB_BOOST,
+  LAB_PRIORITY,
+} = require("./constants");
 
 const SLOT_KEYS = ["labs", "labs2", "labs3", "labs4", "labs5"];
 
@@ -21,7 +25,6 @@ function roomEntry(room) {
   if (!entry) entry = h.rooms[room.name] = { byId: {}, synced: false };
   return entry;
 }
-
 
 function labById(room, id) {
   if (!id) return null;
@@ -76,12 +79,6 @@ function selectRecipe(params) {
   return null;
 }
 
-function plannedSlot(roomName, key) {
-  const plan = LAB_PLAN[roomName];
-  if (!plan) return null;
-  return plan[key] || null;
-}
-
 function tripleSlotOf(mem, labId) {
   if (!labId) return null;
   for (let i = 0; i < SLOT_KEYS.length; i++) {
@@ -90,36 +87,6 @@ function tripleSlotOf(mem, labId) {
     if (!config) continue;
     for (let j = 0; j < LAB_SLOTS.length; j++) {
       if (config[LAB_SLOTS[j]] === labId) return { key, slot: LAB_SLOTS[j] };
-    }
-  }
-  return null;
-}
-
-function findBoostLab(room, mem) {
-  const free = (candidate) => {
-    if (!candidate) return false;
-    if (candidate.room && candidate.room.name !== room.name) return false;
-    return !tripleSlotOf(mem, candidate.id);
-  };
-
-  for (let j = 0; j < LAB_SLOTS.length; j++) {
-    const slot = LAB_SLOTS[j];
-    for (let i = 0; i < SLOT_KEYS.length; i++) {
-      const planned = plannedSlot(room.name, SLOT_KEYS[i]);
-      if (!planned) continue;
-      const config = mem[SLOT_KEYS[i]];
-      if (!config) continue;
-      const lab = labById(room, config[slot]);
-      if (free(lab)) return lab;
-    }
-  }
-
-  for (let i = 0; i < SLOT_KEYS.length; i++) {
-    const config = mem[SLOT_KEYS[i]];
-    if (!config) continue;
-    for (let j = 0; j < LAB_SLOTS.length; j++) {
-      const lab = labById(room, config[LAB_SLOTS[j]]);
-      if (free(lab)) return lab;
     }
   }
   return null;
@@ -136,7 +103,7 @@ function ensureTriples(room) {
   if (!table || !mem) return null;
 
   const fixed = [];
-  const used =  ({});
+  const used = {};
 
   for (let i = 0; i < SLOT_KEYS.length; i++) {
     const key = SLOT_KEYS[i];
@@ -168,7 +135,9 @@ function ensureTriples(room) {
     for (let j = 0; j < LAB_SLOTS.length; j++) used[ids[j]] = key;
     fixed.push(key);
     console.log(
-      `[LabRecipes] ${room.name}.${key}: привязка троек ${config ? "исправлена" : "создана"} по координатам LAB_BINDING`,
+      `[LabRecipes] ${room.name}.${key}: привязка троек ${
+        config ? "исправлена" : "создана"
+      } по координатам LAB_BINDING`,
     );
   }
 
@@ -188,7 +157,7 @@ function resolveByCoords(room, coords) {
     if (typeof room.find !== "function") return null;
     byPos = entry.labPos = {};
     const labs = room.find(FIND_MY_STRUCTURES, {
-      filter: (s) => s.structureType === STRUCTURE_LAB,
+      filter: s => s.structureType === STRUCTURE_LAB,
     });
     for (let i = 0; i < labs.length; i++) {
       const lab = labs[i];
@@ -266,7 +235,7 @@ function ensureBoostLab(room) {
 
 function pickFreeLab(room, mem, taken) {
   const labs = room.find(FIND_MY_STRUCTURES, {
-    filter: (s) => s.structureType === STRUCTURE_LAB,
+    filter: s => s.structureType === STRUCTURE_LAB,
   });
   let best = null;
   for (let i = 0; i < labs.length; i++) {
@@ -281,18 +250,15 @@ function pickFreeLab(room, mem, taken) {
       }
     }
     if (busy) continue;
-    if (!best || lab.pos.y < best.pos.y || (lab.pos.y === best.pos.y && lab.pos.x < best.pos.x)) {
+    if (
+      !best ||
+      lab.pos.y < best.pos.y ||
+      (lab.pos.y === best.pos.y && lab.pos.x < best.pos.x)
+    ) {
       best = lab;
     }
   }
   return best;
-}
-
-function findBoostLabId(room, mem, configured) {
-  const lab = labById(room, configured);
-  if (lab && !tripleSlotOf(mem, configured)) return configured;
-  const fallback = findBoostLab(room, mem);
-  return fallback ? fallback.id : null;
 }
 
 function planUpToDate(config, planned) {
@@ -358,8 +324,8 @@ function applyPlan(room, key, config, planned) {
         ? null
         : undefined
       : config.active === "A" || config.active === "B"
-        ? config.active
-        : undefined;
+      ? config.active
+      : undefined;
 
   const idleTicks =
     wasPaused && typeof config.pausedTick === "number"
@@ -367,7 +333,7 @@ function applyPlan(room, key, config, planned) {
       : 0;
 
   const reactor = labById(room, config.reactor);
-  const stockOfSlot = (s) =>
+  const stockOfSlot = s =>
     stockOf(
       room,
       reactor,
@@ -375,7 +341,7 @@ function applyPlan(room, key, config, planned) {
     );
   const stockA = stockOfSlot("A");
   const stockB = stockOfSlot("B");
-  const stock = (s) => (s === "B" ? stockB : stockA);
+  const stock = s => (s === "B" ? stockB : stockA);
 
   const slot = selectRecipe({
     active: prior === null ? undefined : prior,
@@ -385,7 +351,7 @@ function applyPlan(room, key, config, planned) {
     highB: config.highB,
     stock,
     idleTicks,
-    canRun: (s) => reactionReady(room, config, s),
+    canRun: s => reactionReady(room, config, s),
   });
 
   const intended =
@@ -398,11 +364,9 @@ function applyPlan(room, key, config, planned) {
       stock,
       idleTicks,
       canRun: () => true,
-    }) ||
-    (stockA < config.lowA ? "A" : stockB < config.lowB ? "B" : "A");
+    }) || (stockA < config.lowA ? "A" : stockB < config.lowB ? "B" : "A");
 
-  const intendedRecipe =
-    intended === "B" ? config.recipeB : config.recipeA;
+  const intendedRecipe = intended === "B" ? config.recipeB : config.recipeA;
   const projectionChanged =
     !config.reagent1 ||
     !config.reagent2 ||
@@ -492,7 +456,7 @@ function priorityCompounds() {
   let cached = global._labPriorityCompounds;
   if (cached && cached.tick === Game.time) return cached.map;
 
-  const map =  ({});
+  const map = {};
   const marker = LAB_PRIORITY.PRODUCT_MARKER;
   for (const roomName in LAB_PLAN) {
     const plan = LAB_PLAN[roomName];
@@ -560,7 +524,10 @@ function priorityLevel(roomName, resourceType, have) {
       for (let j = 0; j < pairs.length; j++) {
         const recipe = pairs[j][0];
         if (!recipe) continue;
-        if (recipe.reagent1 !== resourceType && recipe.reagent2 !== resourceType)
+        if (
+          recipe.reagent1 !== resourceType &&
+          recipe.reagent2 !== resourceType
+        )
           continue;
         const candidate = pairs[j][1];
         if (typeof candidate !== "number") continue;
@@ -578,9 +545,9 @@ function priorityLevel(roomName, resourceType, have) {
 
 function consumerRooms(resourceType) {
   const rooms = [];
-  const seen =  ({});
+  const seen = {};
 
-  const add = (name) => {
+  const add = name => {
     if (!seen[name]) {
       seen[name] = true;
       rooms.push(name);
@@ -632,20 +599,14 @@ function requiredReagents() {
 
       const perTriple = {};
       const pairs = [
-        [
-          triple.recipeA,
-          typeof triple.lowA === "number" ? triple.lowA : 0,
-        ],
-        [
-          triple.recipeB,
-          typeof triple.lowB === "number" ? triple.lowB : 0,
-        ],
+        [triple.recipeA, typeof triple.lowA === "number" ? triple.lowA : 0],
+        [triple.recipeB, typeof triple.lowB === "number" ? triple.lowB : 0],
       ];
       for (let j = 0; j < pairs.length; j++) {
         const recipe = pairs[j][0];
         const low = pairs[j][1];
         if (!recipe) continue;
-        const add = ( res) => {
+        const add = res => {
           if (!res) return;
           if (!(res in perTriple) || low > perTriple[res]) perTriple[res] = low;
         };

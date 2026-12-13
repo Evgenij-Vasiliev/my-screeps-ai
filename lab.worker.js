@@ -1,4 +1,3 @@
-
 const { LAB_WORKER, LAB_BOOST, STORAGE } = require("./constants");
 const recipes = require("./lab.recipes");
 const energyPolicy = require("./energy.policy");
@@ -17,7 +16,7 @@ function boostResources() {
   if (cached && cached.tick === Game.time) return cached.list;
 
   const list = [];
-  const seen =  ({});
+  const seen = {};
   const policy = LAB_BOOST.BOOST_POLICY || {};
   for (const role in policy) {
     const rows = policy[role];
@@ -130,7 +129,6 @@ module.exports = {
   run: function (creep) {
     if (!creep || !creep.room) return;
 
-
     if (!creep.memory.task) {
       const h = heap();
       const roomName = creep.room.name;
@@ -170,7 +168,6 @@ module.exports = {
 
         const curEnergy = boostLab.store[RESOURCE_ENERGY] || 0;
         const target = LAB_BOOST.ENERGY_TARGET;
-        const carriesEnergy = (creep.store[RESOURCE_ENERGY] || 0) > 0;
 
         const curMineral = boostLab.mineralType;
         const leftover = curMineral ? boostLab.store[curMineral] || 0 : 0;
@@ -356,7 +353,6 @@ module.exports = {
       }
     }
 
-
     if (creep.memory.task === "clear_lab") {
       const target = Game.getObjectById(creep.memory.targetId);
       const dest = this.findDest(creep.room);
@@ -440,8 +436,7 @@ module.exports = {
             energyPolicy.chargeDirectWithdrawal("labs", amount);
           }
           delete creep.memory.amount;
-        }
-        else if (r !== ERR_NOT_IN_RANGE) creep.memory.task = null;
+        } else if (r !== ERR_NOT_IN_RANGE) creep.memory.task = null;
       } else {
         const r = actIfNear(creep, dest, () =>
           creep.transfer(dest, creep.memory.resource),

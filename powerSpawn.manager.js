@@ -1,5 +1,5 @@
 function run(roomState) {
-  const { powerSpawn, roomName } = roomState;
+  const { powerSpawn } = roomState;
 
   if (!powerSpawn) return;
 

@@ -2,7 +2,6 @@ const scanner = require("scanner");
 const { collectDamagedStructures } = scanner;
 const { getRoomRole } = require("roomRoles");
 const mineralManager = require("mineral.manager");
-const taskManager = require("task.manager");
 const taskGenerators = require("task.generators");
 const spawnManager = require("spawn.manager");
 const factoryManager = require("factory.manager");
@@ -20,7 +19,7 @@ const roleRemoteHauler = require("role.remoteHauler");
 const { getHostiles } = require("threat");
 const workerRunner = require("worker.runner");
 const cpuMonitor = require("cpuMonitor");
-const { TOWER, TASK_CONFIG, SPAWN } = require("./constants");
+const { TOWER, SPAWN } = require("./constants");
 const loadShed = require("loadShed");
 const systems = require("systems");
 const energyPolicy = require("./energy.policy");
@@ -401,7 +400,6 @@ module.exports = {
     const terminal = cache.terminalId
       ? Game.getObjectById(cache.terminalId)
       : null;
-
 
     const sources = resolveByIds(cache.sourceIds);
 

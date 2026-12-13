@@ -4,7 +4,6 @@ const energyPolicy = require("./energy.policy");
 const scanner = require("scanner");
 const {
   POWER_SPAWN,
-  STORAGE,
   FACTORY,
   TERMINAL_SUPPLY,
   TOWER,
@@ -32,10 +31,6 @@ function neededEnergy(target) {
   const energy = target.energy;
   if (typeof energy !== "number") return 0;
   return energy < capacity ? capacity - energy : 0;
-}
-
-function needsEnergy(target) {
-  return neededEnergy(target) > 0;
 }
 
 function generateFillSpawnsExtensions(roomState) {
@@ -535,7 +530,6 @@ function generateRepairStructures(roomState) {
     !!cache && !!cache.damagedRoadIds && !!cache.damagedRoadHits;
 
   if (hasNumbers) {
-
     const groups = [];
     scanner.collectDamagedStructures(cache, groups);
 
