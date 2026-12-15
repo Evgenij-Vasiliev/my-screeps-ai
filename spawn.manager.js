@@ -241,7 +241,12 @@ function run(roomState) {
     const extraCounts = countExtras(roomState.creeps);
     for (let g = 0; g < extraGroups.length; g++) {
       const group = extraGroups[g];
-      const key = roomName + "#" + g;
+      const key =
+        roomName +
+        "#" +
+        group.role +
+        ":" +
+        (Array.isArray(group.tasks) ? group.tasks.join("+") : "all");
       if (!group.count || (extraCounts[key] || 0) >= group.count) continue;
 
       if (

@@ -5,6 +5,14 @@ const { TASK_CONFIG } = require("./constants");
 
 const TASK_CHAIN = taskManager.TASK_CHAIN;
 
+function setIdle(creep, reason) {
+  const g = global.__idle || (global.__idle = {});
+  if (reason === null) {
+    if (g[creep.name] !== undefined) delete g[creep.name];
+  } else {
+    g[creep.name] = reason;
+  }
+}
 
 function isFull(creep) {
   const store = creep.store;
@@ -120,6 +128,7 @@ function run(creep) {
   let currentTaskType = TASK_CHAIN[taskIndex];
 
   if (!taskExecutors.executors[currentTaskType]) {
+    setIdle(creep, "нет исполнителя для типа " + currentTaskType);
     return;
   }
 
@@ -130,7 +139,10 @@ function run(creep) {
   if (!task) {
     if (creep.memory.taskId) creep.memory.taskId = null;
 
-    if (roomHasNoFreeTasks(roomName)) return;
+    if (!unlimited && roomHasNoFreeTasks(roomName)) {
+      setIdle(creep, "кэш тика: в комнате нет свободных задач");
+      return;
+    }
 
     let candidate = null;
     if (allowsTask(creep, currentTaskType)) {
@@ -153,6 +165,13 @@ function run(creep) {
 
       if (index === -1) {
         if (!Array.isArray(creep.memory.tasks)) markRoomDry(roomName);
+        setIdle(
+          creep,
+          "нет доступной задачи среди типов: " +
+            (Array.isArray(creep.memory.tasks)
+              ? creep.memory.tasks.join("+")
+              : "все"),
+        );
         return;
       }
 
@@ -171,21 +190,25 @@ function run(creep) {
       );
 
       if (!candidate) {
+        setIdle(creep, "кандидат не найден в типе " + currentTaskType);
         return;
       }
     }
 
     if (!unlimited && !energyPolicy.canReserve(room, candidate)) {
+      setIdle(creep, "склад: canReserve отказал для " + currentTaskType);
       return;
     }
     if (
       !taskManager.reserveTask(roomName, currentTaskType, candidate, creep.name)
     ) {
+      setIdle(creep, "бронь задачи не удалась: " + currentTaskType);
       return;
     }
 
     if (!unlimited && !energyPolicy.tryChargeTaskBudget(candidate)) {
       taskManager.releaseTask(roomName, currentTaskType, candidate);
+      setIdle(creep, "бюджет направления отказал для " + currentTaskType);
       return;
     }
 
@@ -194,6 +217,12 @@ function run(creep) {
   }
 
   const result = taskExecutors.executors[currentTaskType](creep, task);
+  setIdle(
+    creep,
+    result === "SKIP"
+      ? "исполнитель пропустил задачу " + currentTaskType + " " + task.taskId
+      : null,
+  );
 
   if (result === "CONTINUE") {
     return;

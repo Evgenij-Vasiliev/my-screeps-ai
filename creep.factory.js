@@ -1,4 +1,3 @@
-
 const { CREEP_BODIES, SPAWN, LAB_BOOST } = require("./constants");
 
 const PART_COST =
@@ -74,7 +73,6 @@ function boostReady(roomName, role, resource) {
   }
   return stock >= need;
 }
-
 
 const factory = {
   blueprints: {
@@ -212,7 +210,8 @@ const factory = {
     const blueprintFn = this.blueprints[group.role];
     if (!blueprintFn) return ERR_INVALID_ARGS;
 
-    const name = `${group.role}_${roomName}_${Game.time}_x`;
+    const label = Array.isArray(group.tasks) ? group.tasks.join("+") : "all";
+    const name = `${group.role}_${roomName}_${label}_${Game.time}_x`;
     const blueprint = blueprintFn(spawn, undefined, name);
     if (!blueprint) return ERR_INVALID_ARGS;
 
