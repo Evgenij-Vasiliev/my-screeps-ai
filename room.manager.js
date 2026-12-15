@@ -19,12 +19,41 @@ const roleRemoteHauler = require("role.remoteHauler");
 const { getHostiles } = require("threat");
 const workerRunner = require("worker.runner");
 const cpuMonitor = require("cpuMonitor");
-const { TOWER, SPAWN } = require("./constants");
+const { TOWER } = require("./constants");
 const loadShed = require("loadShed");
 const systems = require("systems");
-const energyPolicy = require("./energy.policy");
 const labManager = require("lab.manager");
 const boostManager = require("boost.manager");
+const gates = require("gates");
+
+const GENERATORS = [
+  {
+    name: "fillSpawnsExtensions",
+    fn: taskGenerators.generateFillSpawnsExtensions,
+  },
+  {
+    name: "fillPowerSpawnPower",
+    fn: taskGenerators.generateFillPowerSpawnPower,
+  },
+  {
+    name: "fillPowerSpawnEnergy",
+    fn: taskGenerators.generateFillPowerSpawnEnergy,
+  },
+  { name: "fillFactoryEnergy", fn: taskGenerators.generateFillFactoryEnergy },
+  {
+    name: "collectFactoryBattery",
+    fn: taskGenerators.generateCollectFactoryBattery,
+  },
+  { name: "fillTerminalEnergy", fn: taskGenerators.generateFillTerminalEnergy },
+  {
+    name: "fillTerminalResources",
+    fn: taskGenerators.generateFillTerminalResources,
+  },
+  { name: "fillTowers", fn: taskGenerators.generateFillTowers },
+  { name: "repairStructures", fn: taskGenerators.generateRepairStructures },
+  { name: "buildStructures", fn: taskGenerators.generateBuildStructures },
+  { name: "upgradeController", fn: taskGenerators.generateUpgradeController },
+];
 
 const ROLES = {
   miner: roleMiner,
@@ -486,16 +515,7 @@ module.exports = {
 
   runRoom: function (roomState) {
     const shed = loadShed.effectiveLevel();
-    const shedLite = shed >= 1;
     const shedHard = shed >= 2;
-
-    const energyLow =
-      roomState.room &&
-      typeof roomState.room.energyAvailable === "number" &&
-      typeof roomState.room.energyCapacityAvailable === "number" &&
-      roomState.room.energyAvailable <
-        roomState.room.energyCapacityAvailable * SPAWN.FILL_PRIORITY_RATIO;
-
     if (systems.spawnManager) {
       cpuMonitor.trackRole("spawnManager", () => spawnManager.run(roomState));
     }
@@ -505,84 +525,17 @@ module.exports = {
         ? (name, fn) => cpuMonitor.trackRole("gen." + name, () => fn(roomState))
         : (name, fn) => fn(roomState);
 
-      if (systems.fillSpawnsExtensions) {
-        gen(
-          "fillSpawnsExtensions",
-          taskGenerators.generateFillSpawnsExtensions,
-        );
-      }
-      if (
-        systems.fillPowerSpawnPower &&
-        !shedHard &&
-        energyPolicy.allows(roomState.room, "fillPowerSpawnPower")
-      ) {
-        gen("fillPowerSpawnPower", taskGenerators.generateFillPowerSpawnPower);
-      }
-      if (
-        systems.fillPowerSpawnEnergy &&
-        !shedHard &&
-        energyPolicy.allows(roomState.room, "fillPowerSpawnEnergy")
-      ) {
-        gen(
-          "fillPowerSpawnEnergy",
-          taskGenerators.generateFillPowerSpawnEnergy,
-        );
-      }
-      if (
-        systems.fillFactoryEnergy &&
-        !shedHard &&
-        energyPolicy.allows(roomState.room, "fillFactoryEnergy")
-      ) {
-        gen("fillFactoryEnergy", taskGenerators.generateFillFactoryEnergy);
-      }
-      if (systems.collectFactoryBattery && !shedHard) {
-        gen(
-          "collectFactoryBattery",
-          taskGenerators.generateCollectFactoryBattery,
-        );
-      }
-      if (systems.fillTerminalEnergy && !shedHard && !energyLow) {
-        gen("fillTerminalEnergy", taskGenerators.generateFillTerminalEnergy);
-      }
-      if (systems.fillTerminalResources && !shedHard) {
-        gen(
-          "fillTerminalResources",
-          taskGenerators.generateFillTerminalResources,
-        );
-      }
-      if (
-        systems.fillTowers &&
-        energyPolicy.allows(roomState.room, "fillTowers")
-      ) {
-        gen("fillTowers", taskGenerators.generateFillTowers);
-      }
-      if (
-        systems.repairStructures &&
-        !shedLite &&
-        !energyLow &&
-        energyPolicy.allows(roomState.room, "repairStructures")
-      ) {
-        gen("repairStructures", taskGenerators.generateRepairStructures);
-      }
-      if (
-        systems.buildStructures &&
-        !shedLite &&
-        !energyLow &&
-        energyPolicy.allows(roomState.room, "buildStructures")
-      ) {
-        gen("buildStructures", taskGenerators.generateBuildStructures);
-      }
-      if (systems.upgradeController) {
-        gen("upgradeController", taskGenerators.generateUpgradeController);
+      gates.begin(roomState.room);
+      for (let i = 0; i < GENERATORS.length; i++) {
+        const g = GENERATORS[i];
+        if (gates.allowed(g.name)) gen(g.name, g.fn);
       }
     });
     if (systems.creeps) runCreepLogic(roomState);
     if (systems.towers) runTowerLogic(roomState);
     if (systems.linkManager) runLinkLogic(roomState);
-    if (
-      systems.labManager &&
-      energyPolicy.allows(roomState.room, "labManager")
-    ) {
+    gates.begin(roomState.room);
+    if (gates.allowed("labManager")) {
       cpuMonitor.trackRole("labManager", () =>
         labManager.run(Game.rooms[roomState.roomName]),
       );
