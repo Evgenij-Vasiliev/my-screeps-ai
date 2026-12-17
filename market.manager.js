@@ -1,5 +1,6 @@
 const { TERMINAL_SUPPLY, MARKET } = require("./constants");
 const loadShed = require("loadShed");
+const systems = require("systems");
 const energyPolicy = require("./energy.policy");
 
 function getOrders(type, resourceType) {
@@ -39,10 +40,6 @@ function getResourceGroup(resourceType) {
   if (resourceType === RESOURCE_BATTERY) return "BATTERY";
   if (MARKET.BASE_MINERALS.includes(resourceType)) return "MINERALS";
   return "COMPOUNDS";
-}
-
-function isGroupEnabled(group) {
-  return MARKET[`ENABLE_${group}`];
 }
 
 function getReserve(group) {
@@ -98,7 +95,7 @@ function findBestOrder(resourceType) {
 }
 
 function trySellResource(terminal, resourceType, surplus) {
-  if (MARKET.BUY_LIST.includes(resourceType)) return 0;
+  if (systems.market.buy.includes(resourceType)) return 0;
 
   const order = findBestOrder(resourceType);
   if (!order) return 0;
@@ -156,6 +153,7 @@ function tryBuyReagents(terminal) {
   const OWN_MINERALS = { K: 15000, U: 15000 };
   if (!Memory.reagentBuy) Memory.reagentBuy = {};
   for (const mineral in OWN_MINERALS) {
+    if (!systems.market.buy.includes(mineral)) continue;
     let left = Memory.reagentBuy[mineral] || 0;
     if (left <= 0) {
       let stock = 0;
@@ -200,6 +198,7 @@ function tryBuyReagents(terminal) {
   }
 
   for (const resourceType in REAGENT_BUY.targets) {
+    if (!systems.market.buy.includes(resourceType)) continue;
     const needed =
       REAGENT_BUY.targets[resourceType] - (terminal.store[resourceType] || 0);
     if (needed < 1000) continue;
@@ -303,7 +302,6 @@ function run() {
 
   for (const group of MARKET.GROUP_ORDER) {
     if (dealsCount >= MARKET.MAX_DEALS_PER_TICK) break;
-    if (!isGroupEnabled(group)) continue;
 
     const reserve = getReserve(group);
 
@@ -326,8 +324,8 @@ function run() {
       for (const resourceType in terminal.store) {
         if (dealsCount >= MARKET.MAX_DEALS_PER_TICK) break;
         if (MARKET.NEVER_SELL.includes(resourceType)) continue;
-        if (MARKET.BUY_LIST.includes(resourceType)) continue;
-        if (!MARKET.SELL_LIST.includes(resourceType)) continue;
+        if (systems.market.buy.includes(resourceType)) continue;
+        if (!systems.market.sell.includes(resourceType)) continue;
         if (getResourceGroup(resourceType) !== group) continue;
 
         const surplus = terminal.store[resourceType] - reserve;
@@ -339,7 +337,7 @@ function run() {
     }
   }
 
-  if (MARKET.ENABLE_POWER_BUY) {
+  if (systems.market.buy.includes("power")) {
     for (const terminal of terminals) {
       if (dealsCount >= MARKET.MAX_DEALS_PER_TICK) break;
 

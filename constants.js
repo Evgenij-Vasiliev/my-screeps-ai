@@ -1,4 +1,3 @@
-
 const STORAGE = {
   ENERGY_MIN: 150000,
   DEFENSE_RESERVE: 20000,
@@ -224,21 +223,14 @@ const MOVE = {
 };
 
 const MARKET = {
-  ENABLE_ENERGY: false,
-  ENABLE_BATTERY: true,
   BATTERY_SELL_RESERVE: 0,
-  ENABLE_MINERALS: true,
-  ENABLE_COMPOUNDS: false,
 
   MAX_DEALS_PER_TICK: 3,
   MIN_PRICE_RATIO: 0.8,
 
-  ENABLE_POWER_BUY: true,
   PURCHASE_SHARE: 0.75,
   NEVER_SELL: ["power", "KH", "UO"],
   NEVER_BUY: [],
-  BUY_LIST: ["O", "K", "U", "H", "power"],
-  SELL_LIST: ["battery", "L"],
   POWER_TARGET: 10000,
   POWER_MAX_PRICE_RATIO: 1.2,
 

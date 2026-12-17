@@ -9,6 +9,7 @@ const REASON = {
   lite: "нагрузка CPU: shed lite",
   low: "расширения заполнены меньше порога (energyLow)",
   ladder: "лестница энергии: склад ниже порога",
+  manualOff: "выключено вручную (off из консоли)",
 };
 
 const RULES = {
@@ -36,6 +37,7 @@ function emergencyWants(name) {
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i];
     if (
+      g.role === "worker" &&
       g.count > 0 &&
       g.ignoreReserves === true &&
       Array.isArray(g.tasks) &&
@@ -57,11 +59,19 @@ function begin(r) {
     r.energyAvailable < r.energyCapacityAvailable * SPAWN.FILL_PRIORITY_RATIO;
 }
 
+function manualOf(name) {
+  const book = room && Memory.manual;
+  const entry = book && book[room.name];
+  return entry ? entry[name] : undefined;
+}
+
 function blocked(name) {
   const rule = RULES[name];
   if (!rule) return "нет такого правила в gates.js";
+  const hand = manualOf(name);
+  if (hand === "off") return REASON.manualOff;
   if (!systems[name]) return REASON.switch;
-  if (emergencyWants(name)) return null;
+  if (hand === "on" || emergencyWants(name)) return null;
   if (rule.hard && shed >= 2) return REASON.hard;
   if (rule.lite && shed >= 1) return REASON.lite;
   if (rule.low && energyLow) return REASON.low;
@@ -84,7 +94,13 @@ function explain(roomName) {
   for (const name in RULES) {
     const why = blocked(name);
     const note =
-      why === null && emergencyWants(name) ? " (аварийная группа)" : "";
+      why !== null
+        ? ""
+        : manualOf(name) === "on"
+          ? " (вручную: on)"
+          : emergencyWants(name)
+            ? " (аварийная группа)"
+            : "";
     lines.push(
       (why === null ? "ДА   " : "НЕТ  ") + name + (why ? " — " + why : note),
     );
@@ -92,4 +108,4 @@ function explain(roomName) {
   return lines.join("\n");
 }
 
-module.exports = { begin, blocked, allowed, explain };
+module.exports = { RULES, begin, blocked, allowed, explain };

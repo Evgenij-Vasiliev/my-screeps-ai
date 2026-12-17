@@ -150,6 +150,11 @@ const factory = {
       body: prepareBody(CREEP_BODIES.attacker),
       memory: {},
     }),
+
+    emergency: () => ({
+      body: prepareBody(CREEP_BODIES.worker),
+      memory: { working: false },
+    }),
   },
 
   emergencyBody: function () {

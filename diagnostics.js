@@ -4,7 +4,7 @@ function idle(roomName) {
   for (const name in Game.creeps) {
     const c = Game.creeps[name];
     if (roomName && c.room.name !== roomName) continue;
-    if (c.memory.role !== "worker") continue;
+    if (c.memory.role !== "worker" && c.memory.role !== "emergency") continue;
     const task = c.memory.taskId ? "задача " + c.memory.taskId : "без задачи";
     const why = g[name] ? " — СТОИТ: " + g[name] : "";
     lines.push(

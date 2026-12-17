@@ -18,6 +18,7 @@ const roleRemoteMiner = require("role.remoteMiner");
 const roleRemoteHauler = require("role.remoteHauler");
 const { getHostiles } = require("threat");
 const workerRunner = require("worker.runner");
+const roleEmergency = require("role.emergency");
 const cpuMonitor = require("cpuMonitor");
 const { TOWER } = require("./constants");
 const loadShed = require("loadShed");
@@ -65,6 +66,7 @@ const ROLES = {
   remoteMiner: roleRemoteMiner,
   remoteHauler: roleRemoteHauler,
   worker: workerRunner,
+  emergency: roleEmergency,
 };
 
 function runCreep(creep, roomState) {
@@ -74,6 +76,7 @@ function runCreep(creep, roomState) {
 
   if (
     systems.boostManager === true &&
+    !creep.memory.extra &&
     boostManager.run(roomState, creep) === true
   ) {
     return;
