@@ -53,7 +53,62 @@ function manual(roomName) {
     : "ручных указаний нет для " + roomName;
 }
 
+function ship(from, to, resource, amount) {
+  if (!ROOM_NAME.test(String(from)) || !ROOM_NAME.test(String(to))) {
+    return "неверное имя комнаты";
+  }
+  if (from === to) return "комнаты совпадают";
+  if (RESOURCES_ALL.indexOf(resource) === -1) {
+    return "нет такого ресурса: " + resource;
+  }
+  const count = Math.floor(Number(amount));
+  if (!(count > 0)) return "количество должно быть больше нуля";
+  const names = [from, to];
+  for (let i = 0; i < names.length; i++) {
+    const room = Game.rooms[names[i]];
+    if (!room || !room.controller || !room.controller.my || !room.terminal) {
+      return names[i] + ": нет своего терминала";
+    }
+  }
+
+  if (!Memory.shipments) Memory.shipments = [];
+  const orders = Memory.shipments;
+  let order = null;
+  for (let i = 0; i < orders.length; i++) {
+    const o = orders[i];
+    if (o.from === from && o.to === to && o.resource === resource) order = o;
+  }
+  if (!order) orders.push({ from, to, resource, amount: count });
+  else if (order.amount !== count) order.amount = count;
+  return "заказ: " + from + " → " + to + " " + count + " " + resource;
+}
+
+function shipments() {
+  const orders = Memory.shipments;
+  if (!orders || orders.length === 0) return "заказов нет";
+  return orders
+    .map(o => o.from + " → " + o.to + ": " + o.amount + " " + o.resource)
+    .join("\n");
+}
+
+function unship(from, to, resource) {
+  const orders = Memory.shipments;
+  if (!orders) return "заказов нет";
+  for (let i = 0; i < orders.length; i++) {
+    const o = orders[i];
+    if (o.from === from && o.to === to && o.resource === resource) {
+      orders.splice(i, 1);
+      if (orders.length === 0) delete Memory.shipments;
+      return "заказ снят: " + from + " → " + to + " " + resource;
+    }
+  }
+  return "такого заказа нет";
+}
+
 function install() {
+  global.ship = ship;
+  global.shipments = shipments;
+  global.unship = unship;
   global.off = (roomName, task) => setManual(roomName, task, "off");
   global.on = (roomName, task) => setManual(roomName, task, "on");
   global.auto = (roomName, task) => setManual(roomName, task, null);
@@ -62,7 +117,7 @@ function install() {
   global.idle = roomName => require("./diagnostics").idle(roomName);
 }
 
-module.exports = { install, setManual, manual };
+module.exports = { install, setManual, manual, ship, shipments, unship };
 
 // off("E35S39", "upgradeController") запрещает задачу в комнате;
 // on("E35S39", "upgradeController") разрешает её в обход лестницы энергии и режима экономии CPU, но не в обход тумблера в systems.js;

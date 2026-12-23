@@ -1,4 +1,3 @@
-
 const { LAB_BOOST } = require("./constants");
 
 const LAB_INDEX_MISS = -1;
@@ -11,7 +10,7 @@ function resourceToPart() {
   const cached = global._boostPartOf;
   if (cached) return cached;
 
-  const map =  ({});
+  const map = {};
   for (const partType in BOOSTS) {
     const resources = BOOSTS[partType];
     for (const resource in resources) map[resource] = partType;
@@ -35,7 +34,7 @@ function mark(roomName, tag) {
 
 function policyBoostResources() {
   const list = [];
-  const seen =  ({});
+  const seen = {};
   const policy = LAB_BOOST.BOOST_POLICY || {};
   for (const role in policy) {
     const rows = policy[role];
@@ -88,7 +87,7 @@ function getConfig(room) {
     config.boost = actual;
   }
 
-  return  (config);
+  return config;
 }
 
 function labForRow(roomState, config, row) {
@@ -256,7 +255,7 @@ function selectBoost(roomState, creep, rows, room, config, inHome) {
 
 function boostLabsOf(roomState, config, rows) {
   const out = [];
-  const seen =  ({});
+  const seen = {};
   if (config && config.labs) {
     for (let i = 0; i < rows.length; i++) {
       const resource = rows[i] && rows[i].resource;
@@ -437,6 +436,14 @@ function runBoost(roomState, creep, room, lab, row, cap) {
       delete creep.memory.boostTask;
       delete creep.memory.boostLab;
       return true;
+    case ERR_RCL_NOT_ENOUGH:
+      dropCarriedBoost(creep, row.resource);
+      delete creep.memory.boostTask;
+      delete creep.memory.boostLab;
+      delete creep.memory.boostSince;
+      creep.memory.boostWait = Game.time + LAB_BOOST.ABANDON_RETRY;
+      mark(room.name, "лаба неактивна: уровень контроллера");
+      return false;
     case ERR_FULL:
     case ERR_NOT_OWNER:
     default:
@@ -539,10 +546,7 @@ function run(roomState, creep) {
 
     if (!row) {
       const carried = creepMemory.boostLab && creepMemory.boostLab.resource;
-      if (
-        carried &&
-        creep.store.getUsedCapacity( (carried)) > 0
-      ) {
+      if (carried && creep.store.getUsedCapacity(carried) > 0) {
         row = {
           resource: carried,
           parts: creepMemory.boostLab.parts,

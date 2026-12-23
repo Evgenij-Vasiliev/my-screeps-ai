@@ -439,7 +439,10 @@ function executeFillTerminalEnergy(creep, task) {
       return "SKIP";
     }
 
-    if ((target.store[RESOURCE_ENERGY] || 0) >= TERMINAL_SUPPLY.ENERGY_TARGET) {
+    if (
+      (target.store[RESOURCE_ENERGY] || 0) >=
+      energyPolicy.terminalEnergyTarget(target.room.name)
+    ) {
       return "DONE";
     }
 

@@ -47,6 +47,10 @@ const GENERATORS = [
   },
   { name: "fillTerminalEnergy", fn: taskGenerators.generateFillTerminalEnergy },
   {
+    name: "drainTerminalEnergy",
+    fn: taskGenerators.generateDrainTerminalEnergy,
+  },
+  {
     name: "fillTerminalResources",
     fn: taskGenerators.generateFillTerminalResources,
   },

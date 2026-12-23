@@ -19,6 +19,7 @@ const RULES = {
   fillFactoryEnergy: { hard: true, ladder: true },
   collectFactoryBattery: { hard: true },
   fillTerminalEnergy: { hard: true, low: true },
+  drainTerminalEnergy: { hard: true },
   fillTerminalResources: { hard: true },
   fillTowers: { ladder: true },
   repairStructures: { lite: true, low: true, ladder: true },

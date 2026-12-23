@@ -1,7 +1,5 @@
 
 const {
-  STORAGE,
-  TERMINAL_SUPPLY,
   TERMINAL_NETWORK,
   LAB_BOOST,
   LAB_PRIORITY,
@@ -102,6 +100,7 @@ const SEND_ERROR_MESSAGES = {
     "ERR_NOT_ENOUGH_ENERGY: не хватает энергии на комиссию",
   [ERR_INVALID_ARGS]: "ERR_INVALID_ARGS: неверный ресурс/объём/комната",
   [ERR_TIRED]: "ERR_TIRED: терминал на перезарядке (cooldown)",
+  [ERR_NO_PATH]: "ERR_NO_PATH: нет связи между комнатами (Terminal Node)",
 };
 
 class TerminalNetwork {
@@ -120,6 +119,8 @@ class TerminalNetwork {
     }
 
     this.resetExports(states);
+    this.addShipmentExports(states);
+    const energyPlan = this.planEnergyBalance(states);
 
     const prioritized = this.prioritizeLabRequests(labRequests);
     const labSendLimit = TERMINAL_NETWORK.LAB_SENDS_PER_TICK || 1;
@@ -132,7 +133,8 @@ class TerminalNetwork {
       labSends++;
     }
     if (labSends > 0) return;
-    if (this.balanceEnergy(states)) return;
+    if (this.fulfillShipments(states)) return;
+    if (this.sendEnergyPlan(energyPlan)) return;
 
     const resourceTypes = this.collectResourceTypes(states);
     for (const resourceType of resourceTypes) {
@@ -505,34 +507,132 @@ class TerminalNetwork {
     return false;
   }
 
-  balanceEnergy(states) {
-    const surplusMin =
-      STORAGE.ENERGY_MIN * TERMINAL_SUPPLY.STORAGE_RESERVE_MULTIPLIER;
+  addShipmentExports(states) {
+    const orders = Memory.shipments;
+    if (!orders) return;
+    for (let i = 0; i < orders.length; i++) {
+      const order = orders[i];
+      if (!states.some(s => s.room.name === order.from)) continue;
+      this.addExport(
+        order.from,
+        order.resource,
+        Math.min(order.amount, TERMINAL_NETWORK.SHIP_CHUNK),
+      );
+    }
+  }
 
-    const deficits = states
-      .filter(s => s.storageEnergy < STORAGE.ENERGY_MIN)
-      .sort((a, b) => a.storageEnergy - b.storageEnergy);
+  fitShipment(terminal, toState, order) {
+    const resource = order.resource;
+    const have = terminal.store[resource] || 0;
+    const energy = terminal.store[RESOURCE_ENERGY] || 0;
+    const free = toState.terminal.store.getFreeCapacity(resource);
+    const minAmount = Math.min(TERMINAL_NETWORK.MIN_SEND_AMOUNT, order.amount);
+    let amount = Math.min(order.amount, have, free);
 
-    if (deficits.length === 0) return false;
+    for (let i = 0; i < 8; i++) {
+      if (amount < minAmount) return 0;
+      const cost = marketManager.getTransactionCost(
+        amount,
+        terminal.room.name,
+        order.to,
+      );
+      if (resource === RESOURCE_ENERGY) {
+        if (amount + cost <= energy) return amount;
+        amount = Math.min(amount - 1, energy - cost);
+      } else {
+        if (cost <= energy) return amount;
+        amount = Math.floor((amount * energy) / cost);
+      }
+    }
+    return 0;
+  }
 
-    const surpluses = states
-      .filter(s => s.terminal.cooldown === 0)
-      .filter(s => s.storageEnergy > surplusMin)
-      .filter(
-        s =>
-          s.terminalEnergy >
-          TERMINAL_NETWORK.ENERGY_FLOOR + TERMINAL_NETWORK.MIN_SEND_AMOUNT,
-      )
-      .sort((a, b) => b.storageEnergy - a.storageEnergy);
+  fulfillShipments(states) {
+    const orders = Memory.shipments;
+    if (!orders || orders.length === 0) return false;
 
-    for (const from of surpluses) {
-      const to = deficits.find(d => d.room.name !== from.room.name);
-      if (!to) return false;
+    for (let i = 0; i < orders.length; i++) {
+      const order = orders[i];
+      const from = states.find(s => s.room.name === order.from);
+      const to = states.find(s => s.room.name === order.to);
+      if (!from || !to || from.terminal.cooldown > 0) continue;
 
-      const needed = STORAGE.ENERGY_MIN - to.storageEnergy;
-      if (this.send(from, to, RESOURCE_ENERGY, needed)) return true;
+      const amount = this.fitShipment(from.terminal, to, order);
+      if (amount <= 0) continue;
+
+      const result = from.terminal.send(
+        order.resource,
+        amount,
+        order.to,
+        "shipment",
+      );
+
+      if (result === OK) {
+        order.amount -= amount;
+        if (order.amount <= 0) orders.splice(i, 1);
+        if (orders.length === 0) delete Memory.shipments;
+        console.log(
+          `[TerminalNetwork] заказ ${order.from} → ${order.to}: ` +
+            `${amount} ${order.resource}, осталось ${Math.max(order.amount, 0)}`,
+        );
+        return true;
+      }
+
+      if (Game.time % 50 === 0) {
+        console.log(
+          `[TerminalNetwork] заказ ${order.from} → ${order.to} ` +
+            `${order.resource}: ` +
+            (SEND_ERROR_MESSAGES[result] || `неизвестная ошибка ${result}`),
+        );
+      }
     }
 
+    return false;
+  }
+
+  planEnergyBalance(states) {
+    const list = states.filter(s => s.storage);
+    if (list.length < 2) return [];
+
+    let total = 0;
+    for (let i = 0; i < list.length; i++) total += list[i].storageEnergy;
+    const average = total / list.length;
+    const margin = TERMINAL_NETWORK.BALANCE_MARGIN;
+
+    const receivers = list
+      .filter(s => s.storageEnergy < average - margin)
+      .sort((a, b) => a.storageEnergy - b.storageEnergy);
+    const donors = list
+      .filter(s => s.storageEnergy > average + margin)
+      .sort((a, b) => b.storageEnergy - a.storageEnergy);
+    if (receivers.length === 0 || donors.length === 0) return [];
+
+    const to = receivers[0];
+    const plan = [];
+    for (let i = 0; i < donors.length; i++) {
+      const from = donors[i];
+      const amount = Math.floor(
+        Math.min(from.storageEnergy - average, average - to.storageEnergy),
+      );
+      if (amount < TERMINAL_NETWORK.MIN_SEND_AMOUNT) continue;
+      this.addExport(
+        from.room.name,
+        RESOURCE_ENERGY,
+        Math.min(amount, TERMINAL_NETWORK.SHIP_CHUNK),
+      );
+      plan.push({ from, to, amount });
+    }
+    return plan;
+  }
+
+  sendEnergyPlan(plan) {
+    for (let i = 0; i < plan.length; i++) {
+      const step = plan[i];
+      if (step.from.terminal.cooldown > 0) continue;
+      if (this.send(step.from, step.to, RESOURCE_ENERGY, step.amount)) {
+        return true;
+      }
+    }
     return false;
   }
 

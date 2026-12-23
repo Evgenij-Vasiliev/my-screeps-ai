@@ -321,25 +321,9 @@ function generateFillTerminalEnergy(roomState) {
     return;
   }
 
-  if (terminal.store[RESOURCE_ENERGY] > TERMINAL_SUPPLY.ENERGY_TARGET) {
-    const back = {
-      type: "transfer",
-      sourceId: terminal.id,
-      targetId: storage.id,
-      resourceType: RESOURCE_ENERGY,
-      direction: "storage",
-      budgetCost: 0,
-    };
-    if (
-      storage.store.getFreeCapacity() > 0 &&
-      !isDuplicateFillTerminalEnergyTask(roomName, back)
-    ) {
-      taskManager.addTask(roomName, "fillTerminalEnergy", back);
-    }
-    return;
-  }
+  const target = energyPolicy.terminalEnergyTarget(roomName);
 
-  if (terminal.store[RESOURCE_ENERGY] >= TERMINAL_SUPPLY.ENERGY_TARGET) {
+  if (terminal.store[RESOURCE_ENERGY] >= target) {
     return;
   }
 
@@ -348,8 +332,8 @@ function generateFillTerminalEnergy(roomState) {
   }
 
   const need = Math.min(
-    TERMINAL_SUPPLY.ENERGY_TARGET - terminal.store[RESOURCE_ENERGY],
-    500,
+    target - terminal.store[RESOURCE_ENERGY],
+    target > TERMINAL_SUPPLY.ENERGY_TARGET ? 2000 : 500,
   );
 
   const candidate = {
@@ -359,8 +343,9 @@ function generateFillTerminalEnergy(roomState) {
     resourceType: RESOURCE_ENERGY,
     reserve: need,
     maxEnergy: need,
-    budgetCost: need,
-    direction: "terminal",
+    ...(target > TERMINAL_SUPPLY.ENERGY_TARGET
+      ? {}
+      : { budgetCost: need, direction: "terminal" }),
   };
 
   if (isDuplicateFillTerminalEnergyTask(roomName, candidate)) {
@@ -368,6 +353,36 @@ function generateFillTerminalEnergy(roomState) {
   }
 
   taskManager.addTask(roomName, "fillTerminalEnergy", candidate);
+}
+
+function generateDrainTerminalEnergy(roomState) {
+  const { storage, terminal, roomName } = roomState;
+
+  if (!storage || !terminal) {
+    return;
+  }
+
+  if (
+    terminal.store[RESOURCE_ENERGY] <=
+    energyPolicy.terminalEnergyTarget(roomName)
+  ) {
+    return;
+  }
+
+  const back = {
+    type: "transfer",
+    sourceId: terminal.id,
+    targetId: storage.id,
+    resourceType: RESOURCE_ENERGY,
+    direction: "storage",
+    budgetCost: 0,
+  };
+  if (
+    storage.store.getFreeCapacity() > 0 &&
+    !isDuplicateFillTerminalEnergyTask(roomName, back)
+  ) {
+    taskManager.addTask(roomName, "fillTerminalEnergy", back);
+  }
 }
 
 const FIELDS_FILLTERMINALRESOURCE = [
@@ -446,7 +461,7 @@ function generateFillTerminalResources(roomState) {
     }
 
     const currentInTerminal = terminal.store[resourceType] || 0;
-    if (currentInTerminal >= keep) {
+    if (currentInTerminal >= keep + (exports[resourceType] || 0)) {
       continue;
     }
 
@@ -678,6 +693,7 @@ module.exports = {
   generateFillFactoryEnergy,
   generateCollectFactoryBattery,
   generateFillTerminalEnergy,
+  generateDrainTerminalEnergy,
   generateFillTerminalResources,
   generateFillTowers,
   generateRepairStructures,

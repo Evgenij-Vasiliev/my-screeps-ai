@@ -6,7 +6,7 @@ module.exports = {
   // Запас склада (лестница policy.marketSell / policy.marketBuy ниже) —
   // отдельное условие «хватает ли энергии», а не выбор ресурсов.
   market: {
-    sell: ["battery", "L"], //"energy",
+    sell: ["energy", "battery", "L"], //"energy",
     buy: ["O", "K", "U", "H", "power"],
   },
 
@@ -41,6 +41,7 @@ module.exports = {
   fillPowerSpawnPower: true,
   fillPowerSpawnEnergy: true,
   fillTerminalEnergy: true,
+  drainTerminalEnergy: true,
   fillTerminalResources: true,
   fillFactoryEnergy: true,
   collectFactoryBattery: true,
@@ -53,7 +54,7 @@ module.exports = {
     E36S38: [
       {
         role: "emergency",
-        count: 1,
+        count: 0,
         tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
@@ -62,7 +63,7 @@ module.exports = {
         role: "emergency",
         count: 0,
         tasks: ["fillSpawnsExtensions"],
-        body: { work: 0, carry: 10, move: 10 },
+        body: { work: 0, carry: 1, move: 1 },
         ignoreReserves: true,
       },
       {
@@ -76,14 +77,14 @@ module.exports = {
     E35S37: [
       {
         role: "emergency",
-        count: 1,
+        count: 0,
         tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
       },
       {
         role: "emergency",
-        count: 3,
+        count: 2,
         tasks: ["fillSpawnsExtensions"],
         body: { work: 0, carry: 1, move: 1 },
         ignoreReserves: true,
@@ -99,21 +100,28 @@ module.exports = {
     E35S39: [
       {
         role: "emergency",
-        count: 2,
-        tasks: ["upgradeController"], //upgradeController, fillTerminalEnergy
-        body: { work: 10, carry: 10, move: 10 },
+        count: 0,
+        tasks: ["fillTowers"], //upgradeController, fillTerminalEnergy
+        body: { work: 0, carry: 10, move: 10 },
         ignoreReserves: true,
       },
       {
         role: "emergency",
-        count: 1,
+        count: 2,
         tasks: ["fillSpawnsExtensions"],
-        body: { work: 0, carry: 15, move: 15 },
+        body: { work: 0, carry: 1, move: 1 },
         ignoreReserves: true,
       },
       {
         role: "emergency",
-        count: 2,
+        count: 0,
+        tasks: ["upgradeController"],
+        body: { work: 15, carry: 15, move: 15 },
+        ignoreReserves: true,
+      },
+      {
+        role: "emergency",
+        count: 0,
         tasks: ["buildStructures"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
@@ -122,8 +130,8 @@ module.exports = {
     E37S37: [
       {
         role: "emergency",
-        count: 1,
-        tasks: ["upgradeController"],
+        count: 0,
+        tasks: ["buildStructures"], // upgradeController
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
       },
@@ -138,7 +146,7 @@ module.exports = {
     E37S38: [
       {
         role: "emergency",
-        count: 1,
+        count: 0,
         tasks: ["upgradeController"],
         body: { work: 5, carry: 5, move: 5 },
         ignoreReserves: true,
@@ -146,8 +154,8 @@ module.exports = {
       {
         role: "emergency",
         count: 0,
-        tasks: ["fillFactoryEnergy"],
-        body: { work: 0, carry: 12, move: 6 },
+        tasks: ["fillSpawnsExtensions"],
+        body: { work: 0, carry: 1, move: 1 },
         ignoreReserves: true,
       },
     ],

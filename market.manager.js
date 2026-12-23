@@ -328,7 +328,11 @@ function run() {
         if (!systems.market.sell.includes(resourceType)) continue;
         if (getResourceGroup(resourceType) !== group) continue;
 
-        const surplus = terminal.store[resourceType] - reserve;
+        const exported =
+          ((Memory.rooms[terminal.room.name] || {}).terminalExports || {})[
+            resourceType
+          ] || 0;
+        const surplus = terminal.store[resourceType] - reserve - exported;
         if (surplus <= 0) continue;
 
         const sold = trySellResource(terminal, resourceType, surplus);

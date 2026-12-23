@@ -4,6 +4,7 @@ const {
   TASK_TYPES,
   STORAGE,
   BUDGET,
+  TERMINAL_SUPPLY,
 } = require("./constants");
 const systems = require("./systems");
 
@@ -396,7 +397,17 @@ function status(room) {
   return { band: st.band, energy, enabled };
 }
 
+function terminalEnergyTarget(roomName) {
+  const roomMemory = Memory.rooms && Memory.rooms[roomName];
+  const exported = roomMemory && roomMemory.terminalExports;
+  return (
+    TERMINAL_SUPPLY.ENERGY_TARGET +
+    ((exported && exported[RESOURCE_ENERGY]) || 0)
+  );
+}
+
 module.exports = {
+  terminalEnergyTarget,
   band,
   allows,
   reserved,
