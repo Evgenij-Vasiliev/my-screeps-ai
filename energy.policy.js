@@ -248,7 +248,7 @@ function isEnergyTask(task) {
 
 function budgetClassified(task, cost) {
   if (!task) return true;
-  if (!task.direction) return !isEnergyTask(task);
+  if (!task.direction) return !isEnergyTask(task) || task.budgetCost === 0;
   if (cost > 0) return true;
   return !isEnergyTask(task) || task.budgetCost === 0;
 }
@@ -398,12 +398,7 @@ function status(room) {
 }
 
 function terminalEnergyTarget(roomName) {
-  const roomMemory = Memory.rooms && Memory.rooms[roomName];
-  const exported = roomMemory && roomMemory.terminalExports;
-  return (
-    TERMINAL_SUPPLY.ENERGY_TARGET +
-    ((exported && exported[RESOURCE_ENERGY]) || 0)
-  );
+  return TERMINAL_SUPPLY.ENERGY_TARGET;
 }
 
 module.exports = {

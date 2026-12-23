@@ -629,7 +629,10 @@ class TerminalNetwork {
     for (let i = 0; i < plan.length; i++) {
       const step = plan[i];
       if (step.from.terminal.cooldown > 0) continue;
-      if (this.send(step.from, step.to, RESOURCE_ENERGY, step.amount)) {
+      const chunk = Math.min(step.amount, TERMINAL_NETWORK.SHIP_CHUNK);
+      const loaded = require("./constants").TERMINAL_SUPPLY.ENERGY_TARGET;
+      if ((step.from.terminal.store[RESOURCE_ENERGY] || 0) < loaded) continue;
+      if (this.send(step.from, step.to, RESOURCE_ENERGY, chunk)) {
         return true;
       }
     }

@@ -6,7 +6,7 @@ module.exports = {
   // Запас склада (лестница policy.marketSell / policy.marketBuy ниже) —
   // отдельное условие «хватает ли энергии», а не выбор ресурсов.
   market: {
-    sell: ["energy", "battery", "L"], //"energy",
+    sell: ["battery", "L"], //"energy",
     buy: ["O", "K", "U", "H", "power"],
   },
 
@@ -84,7 +84,14 @@ module.exports = {
       },
       {
         role: "emergency",
-        count: 2,
+        count: 0,
+        tasks: ["fillTerminalEnergy"],
+        body: { work: 0, carry: 15, move: 5 },
+        ignoreReserves: true,
+      },
+      {
+        role: "emergency",
+        count: 0,
         tasks: ["fillSpawnsExtensions"],
         body: { work: 0, carry: 1, move: 1 },
         ignoreReserves: true,
@@ -107,7 +114,7 @@ module.exports = {
       },
       {
         role: "emergency",
-        count: 2,
+        count: 0,
         tasks: ["fillSpawnsExtensions"],
         body: { work: 0, carry: 1, move: 1 },
         ignoreReserves: true,

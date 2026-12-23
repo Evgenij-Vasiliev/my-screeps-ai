@@ -455,7 +455,8 @@ function executeFillTerminalEnergy(creep, task) {
   }
 
   const room =
-    TERMINAL_SUPPLY.ENERGY_TARGET - (target.store[RESOURCE_ENERGY] || 0);
+    energyPolicy.terminalEnergyTarget(target.room.name) -
+    (target.store[RESOURCE_ENERGY] || 0);
   if (isTargetFull(target) || room <= 0) {
     return "DONE";
   }

@@ -322,6 +322,12 @@ function generateFillTerminalEnergy(roomState) {
   }
 
   const target = energyPolicy.terminalEnergyTarget(roomName);
+  const roomMemory = Memory.rooms && Memory.rooms[roomName];
+  const exporting = !!(
+    roomMemory &&
+    roomMemory.terminalExports &&
+    roomMemory.terminalExports[RESOURCE_ENERGY]
+  );
 
   if (terminal.store[RESOURCE_ENERGY] >= target) {
     return;
@@ -333,7 +339,7 @@ function generateFillTerminalEnergy(roomState) {
 
   const need = Math.min(
     target - terminal.store[RESOURCE_ENERGY],
-    target > TERMINAL_SUPPLY.ENERGY_TARGET ? 2000 : 500,
+    exporting ? 2000 : 500,
   );
 
   const candidate = {
@@ -343,8 +349,8 @@ function generateFillTerminalEnergy(roomState) {
     resourceType: RESOURCE_ENERGY,
     reserve: need,
     maxEnergy: need,
-    ...(target > TERMINAL_SUPPLY.ENERGY_TARGET
-      ? {}
+    ...(exporting
+      ? { budgetCost: 0 }
       : { budgetCost: need, direction: "terminal" }),
   };
 
